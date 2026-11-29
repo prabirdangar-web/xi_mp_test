@@ -2129,9 +2129,14 @@ function studentTakesSubject(student,subjectCode){
   const flag=getSubjectFlag(student,subjectCode);
   return flag===undefined ? false : flag;
 }
-/* Optional Elective = the student's 6th subject (6th slot of the XI-REG sheet), if any. "" when the student has only five subjects. */
+/* Optional Elective = the "Optional Elective" column from the Registration Certificate import; if that column is absent, the 6th slot of the XI-REG sheet. "" when none. */
 function xiOptCode(student){
-  try{ const sk=getSlotKeys(student); if(!sk||sk.length<6) return ""; const v=subjCode(student[sk[5]]); return v||""; }catch(e){ return ""; }
+  try{
+    /* 1) explicit "Optional Elective" column (set by the Registration Certificate import) - exact, blank = no optional subject */
+    const ok=Object.keys(student).find(k=>/^(optionalelective|optelective|optionalsubject)$/.test(normalizeHeader(k)));
+    if(ok) return subjCode(student[ok])||"";
+    /* 2) otherwise the 6th slot of the XI-REG sheet */
+    const sk=getSlotKeys(student); if(!sk||sk.length<6) return ""; const v=subjCode(student[sk[5]]); return v||""; }catch(e){ return ""; }
 }
 function subjectWiseCounts(subjectList){
   const counts={};
@@ -5148,13 +5153,14 @@ function regParsePage(items){
     function applyCert(st,c){
       const sn=slotNames(st), vals=certSlots(c);
       sn.forEach((k,i)=>{ st[k]=vals[i]; });
+      st['Optional Elective']=c.opt||'';
       if(!digits(getStudentReg(st))) st[sbKey(st,[/^registration/,/^regno/,/^regn/])||'Registration']=c.reg;
       const gk=Object.keys(st).find(k=>/father|guardian|ward/.test(normalizeHeader(k)));
       if(!(gk&&String(st[gk]||'').trim())) st[gk||'Father / Guardian']=c.ward;
     }
     function changedSlots(st,c){
       const sn=slotNames(st), vals=certSlots(c);
-      return sn.some((k,i)=>String(subjCode(st[k]||'')||'')!==vals[i]);
+      return sn.some((k,i)=>String(subjCode(st[k]||'')||'')!==vals[i]) || String(subjCode(st['Optional Elective']||'')||'')!==(c.opt||'');
     }
     $('importRegBtn').onclick=()=>{ if(requireAdmin()) $('regCertFile').click(); };
     $('regCertFile').onchange=async()=>{
@@ -5180,7 +5186,7 @@ function regParsePage(items){
           '• New students to be added: '+add.length+'\n'+
           '• Portal students not in this PDF (left unchanged): '+notInPdf+'\n'+
           (warn.length?'• Unrecognised subject text on '+warn.length+' certificate(s): '+warn.slice(0,3).join('; ')+'\n':'')+
-          '\nSubjects are set from the certificate: S-1/S-2 languages, S-3 to S-5 compulsory electives, S-6 Optional Elective. Registration No. and Guardian are filled only where blank.\n\nSave now and also store it permanently for year '+year+'?';
+          '\nSubjects are set from the certificate: S-1/S-2 languages, S-3 to S-5 compulsory electives, S-6 and the “Optional Elective” column. Registration No. and Guardian are filled only where blank.\n\nSave now and also store it permanently for year '+year+'?';
         if(!confirm(msg)) return;
         const backup=JSON.stringify(students), backupH=importedHeaders.slice();
         match.forEach(([st,c])=>applyCert(st,c));
