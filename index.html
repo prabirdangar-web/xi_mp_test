@@ -308,6 +308,7 @@ body.viewer-mode .nav button:not([data-keep]){display:none!important}
     <button data-mpview="mp_marks" onclick="MP.showView('mp_marks',this)">📝 Marks Entry</button>
     <button data-mpview="mp_result" onclick="MP.showView('mp_result',this)">🏆 Result</button>
     <button data-mpview="mp_tabulation" onclick="MP.showView('mp_tabulation',this)">📋 Tabulation &amp; Rank</button>
+    <button data-mpview="mp_feerec" onclick="MP.showView('mp_feerec',this)">🧾 Result &amp; Form Fill-up Fee Record</button>
     <button data-mpview="mp_analysis" onclick="MP.showView('mp_analysis',this)">📊 Analysis</button>
     <button data-mpview="mp_bulk" style="display:none" onclick="MP.showView('mp_bulk',this)">🖨 Bulk Marksheets — Sec-wise (Admin)</button>
     <button data-mpview="mp_programme" style="display:none" onclick="MP.showView('mp_programme',this)">⚙️ Programme (Admin)</button>
@@ -1200,6 +1201,26 @@ body.viewer-mode .nav button:not([data-keep]){display:none!important}
     <div id="mp_tabBox" class="lockbox">Click Generate to build the tabulation sheet.</div>
   </div>
   <div class="panel"><div class="tablewrap"><table id="mp_tabTable"><thead id="mp_tabHead"></thead><tbody id="mp_tabBody"><tr><td>Click Generate.</td></tr></tbody></table></div></div>
+</section>
+
+<section id="mp_feerec" class="view">
+  <div class="title">Class X — Result Distribution, Madhyamik Form Fill-up &amp; Fee Record</div>
+  <div class="subtitle">Office record for printing / scanning: every subject shows W, IFE and Total; a large signature box for "Marksheet Received". Fee, dates and permission status come from the Programme (Admin) settings. No class-teacher signature.</div>
+  <div class="panel">
+    <div class="toolbar">
+      <div class="field"><label>Medium</label><select id="fr_med" onchange="MP.feeRecRender()"><option value="ALL">All Mediums</option><option value="BNGA">Bengali Medium</option><option value="SANT">Santali Medium</option></select></div>
+      <div class="field"><label>Section</label><select id="fr_sec" onchange="MP.feeRecRender()"><option>ALL</option></select></div>
+      <div class="field"><label>Sex</label><select id="fr_sex" onchange="MP.feeRecRender()"><option>ALL</option><option>Male</option><option>Female</option></select></div>
+      <div class="field"><label>Remarks</label><select id="fr_rem" onchange="MP.feeRecRender()"><option value="ALL">All</option><option value="ALLOWED">ALLOWED</option><option value="UNDER CONSIDERATION">UNDER CONSIDERATION</option><option value="NOT ALLOWED">NOT ALLOWED</option></select></div>
+      <div class="field"><label>Order</label><select id="fr_sort" onchange="MP.feeRecRender()"><option value="roll">Section / Roll-wise</option><option value="mroll">Medium-wise Roll (Bengali, then Santali)</option><option value="reg">B.S. Portal ID-wise</option></select></div>
+      <div class="field"><label>Rows / page</label><input id="fr_per" type="number" min="8" max="22" value="17" style="width:80px" onchange="MP.feeRecRender()"></div>
+      <div class="field"><label>Paper</label><select id="fr_paper"><option value="A3">A3 landscape (actual size)</option><option value="A4">A4 landscape (auto-reduced)</option></select></div>
+      <button class="btn" onclick="MP.feeRecGenerate()">Generate</button>
+      <button class="btn secondary" onclick="MP.feeRecPrint()">🖨 Print</button>
+    </div>
+    <div id="fr_box" class="lockbox">Click Generate to build the record from the locked marks.</div>
+  </div>
+  <div class="panel"><div id="fr_preview" style="overflow:auto;max-height:70vh"></div></div>
 </section>
 
 <section id="mp_analysis" class="view">
@@ -3853,6 +3874,7 @@ function showView(id,btn){
   if(id==="mp_result"&&!canViewAll()) return alert("Result is restricted to Staff/Teacher/Admin.");
   if(id==="mp_attsummary"&&!canAttendance()) return alert("Attendance Summary is restricted to authorised accounts.");
   if(id==="mp_tabulation"&&!canViewAll()) return alert("Tabulation is restricted to Staff/Teacher/Admin.");
+  if(id==="mp_feerec"&&!canViewAll()) return alert("This record is restricted to Staff/Teacher/Admin.");
   if(id==="mp_bulk"&&!isAdmin()) return alert("Bulk marksheets are for Admin only.");
   document.querySelectorAll(".view").forEach(x=>x.classList.remove("active"));
   document.getElementById(id).classList.add("active");
@@ -3876,7 +3898,7 @@ populateSubjects();
 function applyMpRoleUI(){
   const show=(id,ok)=>{const el=document.getElementById(id);if(el)el.style.display=ok?"inline-block":"none"};
   show("mp_saveStudentsBtn",isAdmin());show("mp_unlockAttendanceBtn",isAdmin());show("mp_unlockMarksBtn",isAdmin());
-  [["mp_marks",canViewAll()],["mp_result",canViewAll()],["mp_tabulation",canViewAll()],["mp_bulk",isAdmin()],["mp_programme",isAdmin()]].forEach(([v,ok])=>{
+  [["mp_marks",canViewAll()],["mp_result",canViewAll()],["mp_tabulation",canViewAll()],["mp_feerec",canViewAll()],["mp_bulk",isAdmin()],["mp_programme",isAdmin()]].forEach(([v,ok])=>{
     const b=document.querySelector('.nav button[data-mpview="'+v+'"]');if(b)b.style.display=ok?"block":"none"});
   if(!isViewer()&&mpStudentsHidden){mpStudentsHidden=false;loadStudents();}
   renderStudents();
@@ -4305,7 +4327,7 @@ async function generateTabulation(){
   }catch(e){box.textContent="Could not load marks: "+e.message;return}
   tabCols=tabBuildCols();
   let tabFF={};try{const cc=await db.collection("mpStudents").doc("mpConfig").get();tabFF=(cc.exists&&cc.data().formfill)||{}}catch(e){}
-  const nAllow=Number(tabFF.notAllowedFrom)||0;
+  const nAllow=Number(tabFF.notAllowedFrom)||0;window.tabFFg=tabFF;
   tabRows=students.map(st=>{
     const k=keyOf(st);let total=0,fail=0,abs=0,missing=0;
     const cells=tabCols.map(c=>{
@@ -4422,6 +4444,93 @@ function exportTabulation(){
   XLSX.writeFile(wb,"MP_SE_2027_Tabulation_Rank.xlsx");
 }
 
+
+/* ---------- Class X: Result distribution, form fill-up & fee record (office print) ---------- */
+const FR_COL={"ALLOWED":"#166534","UNDER CONSIDERATION":"#92400e","NOT ALLOWED":"#991b1b"};
+function frEl(id){return document.getElementById(id)}
+async function feeRecGenerate(){
+  if(!canViewAll())return alert("Result view permission is not available for this account.");
+  await generateTabulation();
+  if(!tabRows.length)return;
+  const secs=[...new Set(students.map(x=>String(sec(x))))].sort(),sel=frEl("fr_sec"),cur=sel.value;
+  sel.innerHTML="<option>ALL</option>"+secs.map(x=>"<option>"+escapeHtml(x)+"</option>").join("");
+  if(secs.includes(cur))sel.value=cur;
+  feeRecRender();
+}
+function frRows(){
+  const med=frEl("fr_med").value,sc=frEl("fr_sec").value,sx=frEl("fr_sex").value,rem=frEl("fr_rem").value,so=frEl("fr_sort").value;
+  const rows=tabRows.filter(r=>{const x=r.student;return (med==="ALL"||firstLang(x)===med)&&(sx==="ALL"||sex(x).toLowerCase()===sx.toLowerCase())&&(sc==="ALL"||String(sec(x))===sc)&&(rem==="ALL"||r.remark===rem)});
+  const rn=x=>Number(roll(x))||0,mo=r=>firstLang(r.student)==="SANT"?1:0;
+  const sr=(a,b)=>String(sec(a.student)).localeCompare(String(sec(b.student)))||rn(a.student)-rn(b.student);
+  rows.sort(so==="mroll"?(a,b)=>mo(a)-mo(b)||sr(a,b):so==="reg"?(a,b)=>String(reg(a.student)).localeCompare(String(reg(b.student)))||sr(a,b):sr);
+  return rows;
+}
+const FR_CSS=".frp{font-family:Arial,Helvetica,sans-serif;color:#000}"+
+ ".frp .pg{width:394mm;height:276mm;box-sizing:border-box;position:relative;overflow:hidden;background:#fff;page-break-after:always;margin:0 0 10px;border:1px solid #cbd5e1}"+
+ ".frp .pg:last-child{page-break-after:auto}"+
+ ".frp .hd{text-align:center;line-height:1.25}.frp .hd .s{font-size:15pt;font-weight:800;letter-spacing:.3px}.frp .hd .t{font-size:10.5pt;font-weight:700;margin-top:1px}.frp .hd .i{font-size:8.5pt;margin:2px 0 4px}"+
+ ".frp table{width:394mm;border-collapse:collapse;table-layout:fixed}"+
+ ".frp th,.frp td{border:1px solid #222;font-size:7.4pt;padding:1px 2px;text-align:center;overflow:hidden;word-wrap:break-word}"+
+ ".frp th{background:#e5e7eb;font-size:7pt}.frp tbody tr{height:12mm}.frp td.nm{text-align:left;font-weight:700}.frp td.fb{font-size:6.6pt;text-align:left}"+
+ ".frp td.sg,.frp th.sg{border-left:2.2px solid #000;border-right:2.2px solid #000}"+
+ ".frp .ft{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;font-size:9pt;font-weight:700;padding:0 10mm 1mm}"+
+ ".frp .tt{font-size:9pt;font-weight:700;margin-top:3px}.frp .pn{position:absolute;right:2mm;top:0;font-size:7.5pt;color:#444}";
+function frHtml(){
+  const ff=window.tabFFg||{},rows=frRows(),per=Math.max(8,Math.min(22,Number(frEl("fr_per").value)||17)),yr=String(ff.year||"2027");
+  const fees=Array.isArray(ff.fees)?ff.fees:[],feeTot=fees.reduce((a,x)=>a+(Number(x.a)||0),0);
+  const S=window.TFHS_SCHOOL||{},sch=String(S.name||"Taldangra Fulmati High School [H.S.]").toUpperCase();
+  const info="Form fill-up date: "+escapeHtml(ff.dates||"-")+" | Last date: "+escapeHtml(ff.lastDate||"-")+(fees.length?" · Fee: "+fees.map(x=>escapeHtml(x.h)+" Rs. "+(Number(x.a)||0)).join(" + ")+" = Rs. "+feeTot:" · Fee: not set in Programme (Admin)");
+  const W=[6,7,8,30,22,8],subjW=7,tail=[12,9,20,30,11,16,40,14,14];
+  const cols=tabCols,nS=cols.length;
+  let cg="<colgroup>"+W.map(w=>"<col style='width:"+w+"mm'>").join("");
+  for(let i=0;i<nS*3;i++)cg+="<col style='width:"+subjW+"mm'>";
+  cg+=tail.map(w=>"<col style='width:"+w+"mm'>").join("")+"</colgroup>";
+  const rs="rowspan='2'";
+  const head="<thead><tr><th "+rs+">SL</th><th "+rs+">Sec</th><th "+rs+">Roll</th><th "+rs+">Name</th><th "+rs+">B.S. Portal ID</th><th "+rs+">Sex</th>"+
+    cols.map(c=>"<th colspan='3'>"+escapeHtml(c.code==="LANG"?"1ST LANGUAGE":c.name)+"</th>").join("")+
+    "<th "+rs+">Grand Total</th><th "+rs+">%</th><th "+rs+">Remarks</th><th "+rs+">Fee Break-up (Rs.)</th><th "+rs+">Total Fee</th><th "+rs+">Form Fill-up Date</th><th "+rs+" class='sg'>Marksheet Received (Sign)</th><th "+rs+">Date</th><th "+rs+">Receipt No</th></tr>"+
+    "<tr>"+cols.map(()=>"<th>W</th><th>IFE</th><th>Tot</th>").join("")+"</tr></thead>";
+  let nA=0,nC=0,amtA=0,amtC=0;
+  const body=rows.map((r,i)=>{
+    const x=r.student;let fee="",tot="";
+    if(r.remark==="ALLOWED"){fee=fees.map(f=>escapeHtml(f.h)+" "+(Number(f.a)||0)).join(", ");tot=String(feeTot);nA++;amtA+=feeTot}
+    else if(r.remark==="UNDER CONSIDERATION"){fee=fees.map(f=>escapeHtml(f.h)+" "+(Number(f.a)||0)).join(", ")+" <i>(only if permitted)</i>";tot="("+feeTot+")";nC++;amtC+=feeTot}
+    else if(r.remark==="NOT ALLOWED"){fee="NOT ALLOWED";tot="-"}
+    const sc=r.cells.map(c=>c.state==="P"?"<td>-</td><td>-</td><td>-</td>":c.state==="A"?"<td colspan='3'><b>AB</b></td>":"<td>"+c.w+"</td><td>"+c.f+"</td><td"+(c.t<PASS_MARK?" style='font-weight:700;text-decoration:underline'":" style='font-weight:700'")+">"+c.t+"</td>").join("");
+    const rem=r.remark==="AWAITED"?"-":r.remark;
+    return "<tr><td>"+(i+1)+"</td><td>"+escapeHtml(sec(x))+"</td><td>"+escapeHtml(roll(x))+"</td><td class='nm'>"+escapeHtml(nameOf(x))+"</td><td>"+escapeHtml(reg(x))+"</td><td>"+escapeHtml(sex(x)==="Female"?"Girl":sex(x)==="Male"?"Boy":sex(x))+"</td>"+sc+
+      "<td><b>"+(r.missing?"-":r.total+"/"+r.fm)+"</b></td><td>"+(r.missing?"-":r.pct.toFixed(2))+"</td><td style='font-weight:700;color:"+(FR_COL[r.remark]||"#000")+"'>"+rem+"</td><td class='fb'>"+fee+"</td><td><b>"+tot+"</b></td><td></td><td class='sg'></td><td></td><td></td></tr>";
+  });
+  const pages=[];
+  for(let i=0;i<Math.max(body.length,1);i+=per)pages.push(body.slice(i,i+per));
+  const filt=[frEl("fr_med").value!=="ALL"?(frEl("fr_med").value==="SANT"?"Santali medium":"Bengali medium"):"",frEl("fr_sec").value!=="ALL"?"Section "+frEl("fr_sec").value:"",frEl("fr_sex").value!=="ALL"?frEl("fr_sex").value:"",frEl("fr_rem").value!=="ALL"?frEl("fr_rem").value:""].filter(Boolean).join(" | ");
+  const out=pages.map((pr,pi)=>{
+    const last=pi===pages.length-1;
+    return "<div class='pg'><div class='pn'>Page "+(pi+1)+" of "+pages.length+"</div><div class='hd'><div class='s'>"+escapeHtml(sch)+"</div>"+
+      "<div class='t'>Class X — MP (SE) "+escapeHtml(yr)+" Selection Test: Result Distribution, Madhyamik Form Fill-up &amp; Fee Record"+(filt?" ("+escapeHtml(filt)+")":"")+"</div>"+
+      "<div class='i'>"+info+" · Each subject: W = Written (90), IFE (10), Tot = Total (100) · Pass mark 25</div></div>"+
+      "<table>"+cg+head+"<tbody>"+(pr.join("")||"<tr><td colspan='"+(6+nS*3+9)+"'>No students match the filter.</td></tr>")+"</tbody></table>"+
+      (last?"<div class='tt'>TOTAL FEE — ALLOWED: "+nA+" student(s) × Rs. "+feeTot+" = Rs. "+amtA+(nC?" &nbsp;|&nbsp; UNDER CONSIDERATION (payable only if permitted): "+nC+" student(s) = Rs. "+amtC:"")+"</div>":"")+
+      "<div class='ft'><span>Prepared by (Office)</span><span>Headmaster</span></div></div>";
+  }).join("");
+  return out;
+}
+function feeRecRender(){
+  const box=frEl("fr_box"),pv=frEl("fr_preview");
+  if(!tabRows.length){pv.innerHTML="";return}
+  box.className="lockbox"+(tabPending.length?"":" ok");
+  box.textContent=tabPending.length?"⚠ PROVISIONAL — marks not yet locked for: "+tabPending.map(c=>PROGRAMME[c].name).join(", ")+". Status and fee show only after all subjects are locked.":"✅ "+frRows().length+" student(s). Fee and dates are taken from Programme (Admin) → Form Fill-up settings.";
+  pv.innerHTML="<style>"+FR_CSS+"</style><div style='zoom:.42'><div class='frp'>"+frHtml()+"</div></div>";
+}
+function feeRecPrint(){
+  if(!tabRows.length)return alert("Click Generate first.");
+  const a4=frEl("fr_paper").value==="A4";
+  const w=window.open("","_blank");if(!w)return alert("Allow pop-ups to print.");
+  w.document.write("<html><head><meta charset='utf-8'><title>Class X — Form Fill-up & Fee Record</title><style>"+FR_CSS+
+    ".frp .pg{border:0;margin:0}@page{size:"+(a4?"A4":"A3")+" landscape;margin:8mm}html,body{margin:0;padding:0}"+(a4?"body{zoom:.69}":"")+"</style></head><body><div class='frp'>"+frHtml()+"</div></body></html>");
+  w.document.close();setTimeout(()=>{try{w.focus();w.print()}catch(e){}},500);
+}
+
 async function loadDashAtt(){
   if(!canAttendance())return;
   try{
@@ -4533,7 +4642,7 @@ function bulkPrintAll(){
   window.TFHS_MS.print(html,"Class X Marksheets — "+document.getElementById("mp_bSec").selectedOptions[0].text,{css:"@page{size:A4 portrait;margin:10mm}.pg{page-break-after:always;break-after:page}.pg:last-child{page-break-after:auto;break-after:auto}"});
 }
 
-window.MP={getStudents:()=>students,bulkGenerate,bulkPreview,bulkPrintAll,loadDashAtt,loadAttSummary,showView,importExcel,addStudent,addPendingStudent,editStudent,saveStudents,renderStudents,deleteStudent,setLang,setSex,editProgramme,deleteProgramme,printStudents,loadAttendance,renderAttendance,setAttendance,markAllAttendance,saveAttendance,lockAttendance,unlockAttendance,printAttendance,printSignatureSheet,printAllSignatureSheet,loadMarks,renderMarks,setMark,saveMarks,lockMarks,unlockMarks,printMarks,generateResult,renderResult,printResult,generateTabulation,renderTabulation,printTabulation,exportTabulation};
+window.MP={getStudents:()=>students,bulkGenerate,bulkPreview,bulkPrintAll,loadDashAtt,loadAttSummary,showView,importExcel,addStudent,addPendingStudent,editStudent,saveStudents,renderStudents,deleteStudent,setLang,setSex,editProgramme,deleteProgramme,printStudents,loadAttendance,renderAttendance,setAttendance,markAllAttendance,saveAttendance,lockAttendance,unlockAttendance,printAttendance,printSignatureSheet,printAllSignatureSheet,loadMarks,renderMarks,setMark,saveMarks,lockMarks,unlockMarks,printMarks,generateResult,renderResult,printResult,generateTabulation,renderTabulation,printTabulation,exportTabulation,feeRecGenerate,feeRecRender,feeRecPrint};
 })();
 </script>
 
