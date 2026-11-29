@@ -1189,6 +1189,7 @@ body.viewer-mode .nav button:not([data-keep]){display:none!important}
       <div class="field"><label>Medium</label><select id="mp_tabMedium" onchange="MP.renderTabulation()"><option value="ALL">All Mediums</option><option value="BNGA">Bengali Medium</option><option value="SANT">Santali Medium (SANT)</option></select></div>
       <div class="field"><label>Section</label><select id="mp_tabSec" onchange="MP.renderTabulation()"><option>ALL</option></select></div>
       <div class="field"><label>Sex</label><select id="mp_tabSex" onchange="MP.renderTabulation()"><option>ALL</option><option>Male</option><option>Female</option></select></div>
+      <div class="field"><label>Remarks (MP 2027 permission)</label><select id="mp_tabRem" onchange="MP.renderTabulation()"><option value="ALL">All</option><option value="ALLOWED">ALLOWED</option><option value="UNDER CONSIDERATION">UNDER CONSIDERATION</option><option value="NOT ALLOWED">NOT ALLOWED</option></select></div>
       <div class="field"><label>Order</label><select id="mp_tabSort" onchange="MP.renderTabulation()"><option value="rank">Rank-wise (overall)</option><option value="mrank">Medium-wise Rank (Bengali, then Santali)</option><option value="roll">Section / Roll-wise</option><option value="mroll">Medium-wise Roll (Bengali, then Santali)</option></select></div>
       <div class="field"><label>Columns</label><select id="mp_tabDetail" onchange="MP.renderTabulation()"><option value="total">Subject Total only</option><option value="full">Written + IFE + Total</option></select></div>
       <div class="field" style="flex:1"><label>Search</label><input id="mp_tabSearch" placeholder="B.S. Portal ID / Roll / Name" oninput="MP.renderTabulation()"></div>
@@ -4303,6 +4304,8 @@ async function generateTabulation(){
       else tabPending.push(c)});
   }catch(e){box.textContent="Could not load marks: "+e.message;return}
   tabCols=tabBuildCols();
+  let tabFF={};try{const cc=await db.collection("mpStudents").doc("mpConfig").get();tabFF=(cc.exists&&cc.data().formfill)||{}}catch(e){}
+  const nAllow=Number(tabFF.notAllowedFrom)||0;
   tabRows=students.map(st=>{
     const k=keyOf(st);let total=0,fail=0,abs=0,missing=0;
     const cells=tabCols.map(c=>{
@@ -4317,7 +4320,9 @@ async function generateTabulation(){
     });
     const fm=tabCols.length*100;
     let result=missing?"INCOMPLETE":fail?"FAIL":abs?"ABSENT":"PASS";
-    return{student:st,cells,total,fm,pct:fm?total/fm*100:0,fail,abs,missing,result};
+    const nb=fail+abs;
+    const remark=missing?"AWAITED":nb===0?"ALLOWED":(nAllow>0&&nb>=nAllow?"NOT ALLOWED":"UNDER CONSIDERATION");
+    return{student:st,cells,total,fm,pct:fm?total/fm*100:0,fail,abs,missing,result,remark};
   });
   // competition ranking on grand total (ties share a rank)
   const sorted=[...tabRows].sort((a,b)=>b.total-a.total);
@@ -4345,11 +4350,12 @@ function tabFiltered(){
   const q=normalize(document.getElementById("mp_tabSearch").value).toLowerCase(),
         sx=document.getElementById("mp_tabSex").value,sc=document.getElementById("mp_tabSec").value,
         med=(document.getElementById("mp_tabMedium")||{}).value||"ALL",
-        so=document.getElementById("mp_tabSort").value;
+        so=document.getElementById("mp_tabSort").value,
+        rem=(document.getElementById("mp_tabRem")||{}).value||"ALL";
   const rows=tabRows.filter(r=>{
     const s=r.student;
     return (med==="ALL"||firstLang(s)===med) &&
-      (sx==="ALL"||sex(s).toLowerCase()===sx.toLowerCase())&&(sc==="ALL"||String(sec(s))===sc)&&
+      (sx==="ALL"||sex(s).toLowerCase()===sx.toLowerCase())&&(sc==="ALL"||String(sec(s))===sc)&&(rem==="ALL"||r.remark===rem)&&
       (!q||keyOf(s).toLowerCase().includes(q)||nameOf(s).toLowerCase().includes(q));
   });
   const rn=s=>Number(roll(s))||0;
@@ -4362,12 +4368,13 @@ function tabFiltered(){
            :sr);
   return rows;
 }
+const REMCOL={"ALLOWED":"#166534","UNDER CONSIDERATION":"#92400e","NOT ALLOWED":"#991b1b"};
 function renderTabulation(){
   const head=document.getElementById("mp_tabHead"),body=document.getElementById("mp_tabBody");
   if(!tabRows.length){head.innerHTML="";body.innerHTML="<tr><td>Click Generate.</td></tr>";return}
   const full=document.getElementById("mp_tabDetail").value==="full";
   const base="<th>SL</th><th>Rank</th><th>B.S. Portal ID</th><th>Sec</th><th>Roll</th><th>Name</th><th>Sex</th>";
-  const tail=(rs)=>`<th ${rs}>Grand Total</th><th ${rs}>%</th><th ${rs}>Result</th>`;
+  const tail=(rs)=>`<th ${rs}>Grand Total</th><th ${rs}>%</th><th ${rs}>Result</th><th ${rs}>Remarks</th>`;
   if(full){
     head.innerHTML="<tr>"+base.replace(/<th>/g,'<th rowspan="2">')+tabCols.map(c=>`<th colspan="3">${escapeHtml(c.name)}</th>`).join("")+tail('rowspan="2"')+"</tr>"+
       "<tr>"+tabCols.map(()=>"<th>W/90</th><th>IFE</th><th>Tot</th>").join("")+"</tr>";
@@ -4384,7 +4391,7 @@ function renderTabulation(){
       return full?`<td>${c.w}</td><td>${c.f}</td><td${bad}>${c.t}</td>`:`<td${bad}>${c.t}</td>`;
     }).join("");
     const cls2=r.result==="PASS"?"pass":(r.result==="INCOMPLETE"?"absent":"fail");
-    return `<tr><td>${i+1}</td><td><b>${tabRk(r)}</b></td><td>${escapeHtml(reg(s))}</td><td>${escapeHtml(sec(s))}</td><td>${escapeHtml(roll(s))}</td><td>${escapeHtml(nameOf(s))}</td><td>${escapeHtml(sex(s))}</td>${cells}<td><b>${r.total}</b></td><td>${r.pct.toFixed(2)}</td><td><span class="badge ${cls2}">${r.result}</span></td></tr>`;
+    return `<tr><td>${i+1}</td><td><b>${tabRk(r)}</b></td><td>${escapeHtml(reg(s))}</td><td>${escapeHtml(sec(s))}</td><td>${escapeHtml(roll(s))}</td><td>${escapeHtml(nameOf(s))}</td><td>${escapeHtml(sex(s))}</td>${cells}<td><b>${r.total}</b></td><td>${r.pct.toFixed(2)}</td><td><span class="badge ${cls2}">${r.result}</span></td><td style="font-weight:700;white-space:nowrap;color:${REMCOL[r.remark]||"#64748b"}">${r.remark==="AWAITED"?"—":r.remark}</td></tr>`;
   }).join("")||"<tr><td colspan='20'>No students match the filter.</td></tr>";
 }
 function printTabulation(){
@@ -4395,7 +4402,7 @@ function printTabulation(){
         med=(document.getElementById("mp_tabMedium")||{}).value||"ALL";
   const note=tabPending.length?`<p style="text-align:center;color:#b91c1c;font-size:11px">PROVISIONAL — pending: ${tabPending.map(c=>escapeHtml(PROGRAMME[c].name)).join(", ")}</p>`:"";
   const w=window.open("","_blank");
-  w.document.write(`<html><head><title>MP (SE) 2027 — Tabulation</title><style>@page{size:A4 landscape;margin:8mm}body{font-family:Arial;padding:8px}h2,h3{text-align:center;margin:3px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #333;padding:3px 4px;font-size:9px;text-align:center}td:nth-child(6){text-align:left;white-space:nowrap}th{background:#eee}.badge{font-weight:700}</style></head><body><h2>${escapeHtml(String(TFHS_SCHOOL.name).toUpperCase())}</h2><p style="text-align:center;font-size:10px;margin:0">${escapeHtml(schoolSubText(false))}</p><h3>MP (SE) 2027 SELECTION TEST — TABULATION SHEET (${so})</h3><p style="text-align:center;font-size:11px">Class X | Medium: ${escapeHtml(med)} | Section: ${escapeHtml(sc)} | Sex: ${escapeHtml(sx)} | Full Marks per subject: 100 | Pass Mark: ${PASS_MARK}</p>${note}${t.outerHTML}</body></html>`);
+  w.document.write(`<html><head><title>MP (SE) 2027 — Tabulation</title><style>@page{size:A4 landscape;margin:8mm}body{font-family:Arial;padding:8px}h2,h3{text-align:center;margin:3px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #333;padding:3px 4px;font-size:9px;text-align:center}td:nth-child(6){text-align:left;white-space:nowrap}th{background:#eee}.badge{font-weight:700}</style></head><body><h2>${escapeHtml(String(TFHS_SCHOOL.name).toUpperCase())}</h2><p style="text-align:center;font-size:10px;margin:0">${escapeHtml(schoolSubText(false))}</p><h3>MP (SE) 2027 SELECTION TEST — TABULATION SHEET (${so})</h3><p style="text-align:center;font-size:11px">Class X | Medium: ${escapeHtml(med)} | Section: ${escapeHtml(sc)} | Sex: ${escapeHtml(sx)} | Remarks: ${escapeHtml((document.getElementById("mp_tabRem")||{}).value||"ALL")} | Full Marks per subject: 100 | Pass Mark: ${PASS_MARK}</p>${note}${t.outerHTML}</body></html>`);
   w.document.close();w.print();
 }
 function exportTabulation(){
@@ -4403,12 +4410,12 @@ function exportTabulation(){
   const rows=tabFiltered();
   const hdr=["SL","Rank","B.S. Portal ID","Sec","Roll","Name","Sex","Medium"];
   tabCols.forEach(c=>hdr.push(c.name+" W/90",c.name+" IFE/10",c.name+" Total"));
-  hdr.push("Grand Total","Full Marks","%","Result");
+  hdr.push("Grand Total","Full Marks","%","Result","Remarks");
   const aoa=[hdr];
   rows.forEach((r,i)=>{
     const s=r.student,line=[i+1,tabRk(r),reg(s),sec(s),roll(s),nameOf(s),sex(s),firstLang(s)==="SANT"?"Santali":"Bengali"];
     r.cells.forEach(c=>{if(c.state==="M")line.push(c.w,c.f,c.t);else{const x=c.state==="A"?"AB":"";line.push(x,x,x)}});
-    line.push(r.total,r.fm,Number(r.pct.toFixed(2)),r.result);aoa.push(line);
+    line.push(r.total,r.fm,Number(r.pct.toFixed(2)),r.result,r.remark==="AWAITED"?"":r.remark);aoa.push(line);
   });
   const ws=XLSX.utils.aoa_to_sheet(aoa),wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,"Tabulation");
