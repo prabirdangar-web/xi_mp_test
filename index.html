@@ -461,6 +461,17 @@ body.viewer-mode .nav button:not([data-keep]){display:none!important}
       <button id="saveStudentsBtn" class="btn success" onclick="saveStudents()">Save All Students</button>
       <button class="btn secondary" onclick="printStudents()">Print</button>
     </div>
+    <div id="arcBox" style="display:none;margin-top:8px">
+      <div class="toolbar">
+        <button id="importRegBtn" class="btn warning" title="Reads the Council's Registration Certificate PDF (all students) and fills Registration No., Guardian and subjects. The 6th subject (S-6) = Optional Elective.">📜 Import Registration Certificate (PDF)</button>
+        <input type="file" id="regCertFile" accept=".pdf" style="display:none">
+        <div class="field"><label>Year</label><input id="arcYear" value="2026" maxlength="4" style="width:72px"></div>
+        <button id="arcSaveBtn" class="btn success" title="Stores this student list permanently under the chosen year">📦 Save this year permanently</button>
+        <div class="field"><label>Saved years</label><select id="arcSel"><option value="">— none saved —</option></select></div>
+        <button id="arcFetchBtn" class="btn secondary" title="Loads the saved student list of that year">📥 Fetch saved year</button>
+      </div>
+      <p style="font-size:12px;color:#64748b;margin:4px 0 0">Every year: import that year's Registration Certificate PDF, press <b>Save this year permanently</b>, and later fetch any year's full data from <b>Saved years</b>. Subjects come from the certificate (S-1/S-2 languages, S-3 to S-5 compulsory electives, <b>S-6 = Optional Elective</b>).</p>
+    </div>
     <p style="font-size:12px;color:#64748b">
       The first row of your Excel file should contain the column headings.
     </p>
@@ -1458,7 +1469,7 @@ function applyRoleUI(){
     else msg.textContent="Read-only until an authorised existing staff account is signed in.";
   }
 
-  const adminIds=["saveStudentsBtn","addStudentBtn","importDobBtn","deleteAttendanceBtn","deleteMarksBtn","unlockAttendanceBtn","unlockMarksBtn","unlockResultBtn"];
+  const adminIds=["arcBox","saveStudentsBtn","addStudentBtn","importDobBtn","deleteAttendanceBtn","deleteMarksBtn","unlockAttendanceBtn","unlockMarksBtn","unlockResultBtn"];
   const ns=document.getElementById("navSubjects"); if(ns) ns.style.display=isAdmin()?"block":"none";
   ["navBulk","navSchool"].forEach(i=>{ const n=document.getElementById(i); if(n) n.style.display=isAdmin()?"block":"none"; });
   adminIds.forEach(id=>{const el=document.getElementById(id); if(el) el.style.display=isAdmin()?"inline-block":"none";});
@@ -2118,6 +2129,10 @@ function studentTakesSubject(student,subjectCode){
   const flag=getSubjectFlag(student,subjectCode);
   return flag===undefined ? false : flag;
 }
+/* Optional Elective = the student's 6th subject (6th slot of the XI-REG sheet), if any. "" when the student has only five subjects. */
+function xiOptCode(student){
+  try{ const sk=getSlotKeys(student); if(!sk||sk.length<6) return ""; const v=subjCode(student[sk[5]]); return v||""; }catch(e){ return ""; }
+}
 function subjectWiseCounts(subjectList){
   const counts={};
   subjectList.forEach(code=>{
@@ -2512,8 +2527,8 @@ function renderMarks(){
     const component=semI ? 0 : (Number(r.component)||0);
     const total=theory+component;
 
-    const theoryPass=theory >= Math.ceil(scheme.theory*0.30);
-    const compPass=component >= Math.ceil(compMax*0.30);
+    const theoryPass=theory >= (Math.round(scheme.theory*30)/100);
+    const compPass=component >= (Math.round(compMax*30)/100);
     const result=semI
       ? (r.theory!=="" ? (theoryPass ? "PASS":"FAIL") : "")
       : ((r.theory!==""&&r.component!=="") ? (theoryPass&&compPass ? "PASS":"FAIL") : "");
@@ -2862,9 +2877,9 @@ function renderCombined(){
 
     let result="";
     if(allEntered){
-      const sem1Pass=r.sem1Theory >= Math.ceil(scheme.theory*0.30);
-      const sem2Pass=r.sem2Theory >= Math.ceil(scheme.theory*0.30);
-      const compPass=r.comp >= Math.ceil(compMax*0.30);
+      const sem1Pass=r.sem1Theory >= (Math.round(scheme.theory*30)/100);
+      const sem2Pass=r.sem2Theory >= (Math.round(scheme.theory*30)/100);
+      const compPass=r.comp >= (Math.round(compMax*30)/100);
       result = (sem1Pass&&sem2Pass&&compPass) ? "PASS":"FAIL";
     }
 
@@ -2942,7 +2957,7 @@ function printCombined(){
 /* ===== CLASS XI TABULATION + RANK (Sem I / Sem II / Combined) ===== */
 let xtRows=[],xtCols=[],xtPending=[],xtModeUsed="SEM1",xtSuppMode=false;
 const XT_LABEL={SEM1:"SEMESTER I",SEM2:"SEMESTER II",COMB:"COMBINED (SEM I + SEM II + PROJECT/PRACTICAL)"};
-function xtPassMin(max){return Math.ceil(max*0.30)}
+function xtPassMin(max){return (Math.round(max*30)/100)}
 async function generateXiTab(){
   if(!canViewAll()){ alert("Result view permission is not available for this account."); return; }
   if(!students.length){ alert("Please import/load XI-REG students first."); return; }
@@ -2981,11 +2996,13 @@ async function generateXiTab(){
       const get=e=>data[c][e]===null?undefined:(data[c][e][k]||null);
       const isBlank=v=>v===""||v===undefined||v===null;
       if(mode==="SEM1"){
-        fm+=th; const m=data[c].SEM1; if(m===null){missing++;return{state:"P"}}
-        const r=m[k]; if(!r){missing++;return{state:"P"}}
-        if(isBlank(r.theory)){abs++;return{state:"A"}}
-        const t=Number(r.theory)||0; total+=t; if(t<xtPassMin(th))fail++;
-        return{state:"M",parts:[t],t,fm:th,sup:!!r.sup};
+        /* Semester I: plain total of all subjects (no Best of Five); the Optional Elective (6th subject) is shown but NOT counted, as in Sem-III */
+        const isOpt=(c===xiOptCode(st));
+        if(!isOpt) fm+=th; const m=data[c].SEM1; if(m===null){if(!isOpt)missing++;return{state:"P",counted:!isOpt}}
+        const r=m[k]; if(!r){if(!isOpt)missing++;return{state:"P",counted:!isOpt}}
+        if(isBlank(r.theory)){if(!isOpt)abs++;return{state:"A",counted:!isOpt}}
+        const t=Number(r.theory)||0; if(!isOpt){ total+=t; if(t<xtPassMin(th))fail++; }
+        return{state:"M",parts:[t],t,fm:th,sup:!!r.sup,counted:!isOpt};
       }
       if(mode==="SEM2"){
         fm+=th+cm; const m=data[c].SEM2; if(m===null){missing++;return{state:"P"}}
@@ -3056,7 +3073,7 @@ async function generateXiTab(){
     box.className="lockbox";
     box.textContent="⚠ PROVISIONAL — marks not yet locked for: "+[...new Set(xtPending)].join(", ")+". Ranks will change once all are locked.";
   }else{
-    box.className="lockbox ok"; box.textContent="✅ All required marks sheets are locked — "+XT_LABEL[mode]+"."+(mode==="COMB"?" WBCHSE rule: Grand Total = highest marks in 5 subjects (2 languages + best 3 electives), Full Marks 500; % = Total ÷ 500 × 100. 6th subject is shown but not counted (greyed).":mode==="SEM2"?" WBCHSE rule (final semester): Grand Total = 2 languages + best 3 electives (Best of Five); 6th subject is shown but not counted (greyed).":" Semester I: plain total of all subjects (no Best of Five), pass = 30% of theory in each subject.")+" Rank is on grand total (ties share the same rank).";
+    box.className="lockbox ok"; box.textContent="✅ All required marks sheets are locked — "+XT_LABEL[mode]+"."+(mode==="COMB"?" WBCHSE rule: Grand Total = highest marks in 5 subjects (2 languages + best 3 electives), Full Marks 500; % = Total ÷ 500 × 100. 6th subject is shown but not counted (greyed).":mode==="SEM2"?" WBCHSE rule (final semester): Grand Total = 2 languages + best 3 electives (Best of Five); 6th subject is shown but not counted (greyed).":" Semester I: plain total of all subjects except the Optional Elective (6th subject, greyed, not counted) — no Best of Five; pass = 30% of theory in each counted subject.")+" Rank is on grand total (ties share the same rank).";
   }
   renderXiTab();
 }
@@ -3116,7 +3133,7 @@ function renderXiTab(){
       if(c.state==="P") return `<td colspan="${n}">—</td>`;
       if(c.state==="A") return `<td colspan="${n}" style="color:#b91c1c"><b>AB</b></td>`;
       const sc=SCHEMES[xtCols[ci]];
-      const dropped=((xtModeUsed==="COMB"||xtModeUsed==="SEM2")&&c.counted===false);
+      const dropped=((xtModeUsed==="COMB"||xtModeUsed==="SEM2"||xtModeUsed==="SEM1")&&c.counted===false);
       const bad=dropped?' style="color:#94a3b8;font-style:italic" title="6th subject — not counted in the best five"':(c.t<xtPassMin(c.fm)?' style="color:#b91c1c;font-weight:700"':"");
       if(!full) return `<td${bad}>${c.t}</td>`;
       const parts=xtModeUsed==="SEM2"?[...c.parts,c.t]:xtModeUsed==="COMB"?[...c.parts,c.t]:[c.t];
@@ -3250,7 +3267,7 @@ function xrTable(sec,detail){
       if(c.state==="N") return `<td colspan="${w}" style="color:#94a3b8">·</td>`;
       if(c.state==="P") return `<td colspan="${w}">—</td>`;
       if(c.state==="A") return `<td colspan="${w}" style="color:#b91c1c"><b>AB</b></td>`;
-      const dropped=((xtModeUsed==="COMB"||xtModeUsed==="SEM2")&&c.counted===false);
+      const dropped=((xtModeUsed==="COMB"||xtModeUsed==="SEM2"||xtModeUsed==="SEM1")&&c.counted===false);
       const bad=dropped?' style="color:#94a3b8;font-style:italic"':(c.t<xtPassMin(c.fm)?' style="color:#b91c1c;font-weight:700"':"");
       if(!full) return `<td${bad}>${c.t}</td>`;
       const parts=xtModeUsed==="SEM1"?[c.t]:[...c.parts,c.t];
@@ -3280,7 +3297,7 @@ function xrPrint(){
     const hdr=`${schoolHdrHtml(true)}<div class="exam">CLASS XI — ${XR_LABEL[xrModeSel]} — RESULT SHEET</div>`+
       `<div class="grp">SUBJECT GROUP: ${escapeHtml(sec.gtitle)}${sec.med&&sec.med!=="ALL"?" &nbsp;|&nbsp; "+xrMedTitle(sec.med):""}${sec.sex!=="ALL"?" &nbsp;|&nbsp; "+xrSexTitle(sec.sex):""}</div>`+
       `<div class="meta">Order: ${order}${med!=="ALL"?" | Medium: "+escapeHtml(med):""} | ${xrSummary(sec).replace(/<\/?b>/g,"")}</div>`+
-      `<div class="meta">AB = Absent, — = marks not available, · = subject not taken${(xtModeUsed==="COMB"||xtModeUsed==="SEM2")?", grey italic = 6th subject (not counted)":""}</div>`+note;
+      `<div class="meta">AB = Absent, — = marks not available, · = subject not taken${(xtModeUsed==="COMB"||xtModeUsed==="SEM2"||xtModeUsed==="SEM1")?", grey italic = Optional Elective / 6th subject (not counted)":""}</div>`+note;
     return `<table class="${newPage&&i?"pb":(i?"gap":"")}"><thead><tr><td class="dh" colspan="${t.ncols}">${hdr}</td></tr>${t.head}</thead><tbody>${t.body}</tbody><tfoot><tr><td class="df" colspan="${t.ncols}"><div class="sig"><span>Prepared by</span><span>Checked by</span><span>Headmaster</span></div>${schoolFootHtml()}</td></tr></tfoot></table>`;
   }).join("");
   const w=window.open("","_blank");
@@ -3307,7 +3324,7 @@ function xmSec(st){
   v=v.charAt(0); return /[A-Z]/.test(v)?v:"";
 }
 function xmSecLabel(st){ const k=xmSec(st); return k?(k+(XM_NAME[k]?" — "+XM_NAME[k].charAt(0)+XM_NAME[k].slice(1).toLowerCase():"")):""; }
-function xbPm(m){return Math.ceil(m*0.30)}
+function xbPm(m){return (Math.round(m*30)/100)}
 /* WBCHSE best-of-five for one student row (same rule as the individual marksheet): 2 languages + best 3 electives, 6th subject not counted */
 function xbBest(r){
   const LANGS=["BNGA","SANT","ENGB"], mode=xtModeUsed, rows=[];
@@ -3315,15 +3332,16 @@ function xbBest(r){
     const sc=SCHEMES[c]||{theory:0}, th=sc.theory, cm=sc.practical||sc.project||0;
     let ok; if(x.state==="M") ok=mode==="SEM1"?x.t>=xbPm(th):mode==="SEM2"?(x.parts[0]>=xbPm(th)&&x.parts[1]>=xbPm(cm)):!!x.ok;
     rows.push({c,i,x,state:x.state,t:x.t,fm:x.fm!==undefined?x.fm:(mode==="SEM1"?th:mode==="SEM2"?th+cm:th*2+cm),ok,lang:LANGS.includes(c)}); });
-  const L=rows.filter(o=>o.lang), E=rows.filter(o=>!o.lang), anyP=rows.some(o=>o.state==="P");
+  const L=rows.filter(o=>o.lang), E=rows.filter(o=>!o.lang), anyP=rows.some(o=>o.state==="P"&&!(mode==="SEM1"&&o.c===xiOptCode(r.student)));
   const best=E.filter(o=>o.state==="M").sort((p,q)=>((q.ok?1:0)-(p.ok?1:0))||(q.t-p.t)).slice(0,3);
   const noBest=(mode==="SEM1"); /* Semester I: no Best of Five (plain total, like Sem-III); Best of Five applies in Sem II / Combined */
-  const cs=new Set(noBest?rows.map(o=>o.c):L.concat(E.length>3?best:E).map(o=>o.c)), cr=rows.filter(o=>cs.has(o.c));
+  const optC=noBest?xiOptCode(r.student):"";
+  const cs=new Set(noBest?rows.filter(o=>o.c!==optC).map(o=>o.c):L.concat(E.length>3?best:E).map(o=>o.c)), cr=rows.filter(o=>cs.has(o.c));
   const t5=cr.filter(o=>o.state==="M").reduce((a,o)=>a+o.t,0), fm5=cr.reduce((a,o)=>a+o.fm,0);
-  const langBad=noBest?rows.some(o=>o.state==="M"&&!o.ok):L.some(o=>o.state==="M"&&!o.ok), langAbs=noBest?false:L.some(o=>o.state==="A");
+  const langBad=noBest?rows.some(o=>o.c!==optC&&o.state==="M"&&!o.ok):L.some(o=>o.state==="M"&&!o.ok), langAbs=noBest?false:L.some(o=>o.state==="A");
   const elBad=noBest?false:(E.length>3?(best.some(o=>!o.ok)||best.length<3):E.some(o=>o.state==="M"&&!o.ok));
-  const elAbs=noBest?rows.some(o=>o.state==="A"):cr.some(o=>!o.lang&&o.state==="A");
-  const overall=anyP?"AWAITED":(langBad||elBad)?"FAIL":(langAbs||elAbs)?"ABSENT":"PASS";
+  const elAbs=noBest?rows.some(o=>o.c!==optC&&o.state==="A"):cr.some(o=>!o.lang&&o.state==="A");
+  const overall=(noBest?rows.some(o=>o.c!==optC&&o.state==="P"):anyP)?"AWAITED":(langBad||elBad)?"FAIL":(langAbs||elAbs)?"ABSENT":"PASS";
   return {rows,t5,fm5,pct:fm5?t5/fm5*100:0,overall,anyP,counted:anyP?null:cs,need:anyP?[]:cr.filter(o=>o.state==="A"||(o.state==="M"&&!o.ok)).map(o=>o.c)};
 }
 function xmCompute(passOnly){
@@ -3452,7 +3470,7 @@ function xbSheet(r,mode,showRank){
     if(o.state==="M"){ if(comb){ const bl=x.blank||[false,false,false]; a=bl[0]?"AB":x.parts[0]; bb=bl[1]?"AB":x.parts[1]; xx=bl[2]?"AB":x.parts[2]; } else a=x.parts[0]; }
     else if(o.state==="A"){ a=bb=xx="AB"; }
     const cells=comb?[MS.cell(a,{sup:x.sup}),MS.cell(bb),MS.cell(xx),(o.state==="M"?"<b>"+o.t+"</b>":"&mdash;"),o.fm]:[o.fm,xbPm(th),MS.cell(a,{sup:x.sup})];
-    return {name:XI_NAMES[o.c]||o.c,code:o.c,cells,res:o.state==="P"?"AWAITED":o.state==="A"?"ABSENT":(o.ok?"PASS":"FAIL"),dim,tag:dim?"Additional subject — not counted in Best of Five":""};
+    return {name:XI_NAMES[o.c]||o.c,code:o.c,cells,res:o.state==="P"?"AWAITED":o.state==="A"?"ABSENT":(o.ok?"PASS":"FAIL"),dim,tag:dim?(mode==="SEM1"||mode==="SEM1S"?"Optional Elective — not included in Total Marks":"Additional subject — not counted in Best of Five"):""};
   });
   const label=mode==="SEM1"?"SEMESTER I":mode==="SEM1S"?"SEMESTER I (WITH SUPPLEMENTARY)":"FULL RESULT (SEMESTER I + SEMESTER II)";
   const nk=v=>String(v||"").toLowerCase().replace(/[^a-z0-9]/g,"");
@@ -3467,7 +3485,7 @@ function xbSheet(r,mode,showRank){
   const ov=b.overall;
   summary.push(["Result",'<span class="ms-res">'+(ov==="AWAITED"?AW:ov==="PASS"?'<span class="ms-r-pass">PASSED</span>':ov==="ABSENT"?'<span class="ms-r-fail">ABSENT</span>':'<span class="ms-r-fail">NOT PASSED</span>')+"</span>"]);
   const names=l=>l.map(c=>XI_NAMES[c]||c).join(", "), notes=[];
-  notes.push(comb?"Result follows the WBCHSE Class XI Semester System: Best of Five — two languages and best three electives; a 6th subject is optional and is not counted.":"Semester I: total is the sum of marks in all subjects; Best of Five applies only to the final (Full) result after Semester II.");
+  notes.push(comb?"Result follows the WBCHSE Class XI Semester System: Best of Five — two languages and best three electives; a 6th subject is optional and is not counted.":"Semester I: Marks Obtained is the sum of marks in all subjects except the Optional Elective (6th subject), as in Semester-III; Best of Five applies only to the final result after Semester II.");
   notes.push(comb?"Minimum 30% is required separately in Semester I theory, Semester II theory and Practical/Project of each of the five counted subjects.":"Minimum 30% of the Semester I theory marks is required in each subject.");
   if(items.some(o=>o.x&&o.x.sup)) notes.push("S — marks obtained in the Semester I Supplementary Examination (replaces the earlier Semester I mark).");
   if(mode==="SEM1"&&b.need.length) notes.push("Not yet cleared: "+names(b.need)+". You may appear in the Semester I Supplementary Examination held along with Semester II.");
@@ -3639,8 +3657,8 @@ async function updateAnalysis(){
             const c=Number(r.component)||0;
 
             if(
-              t>=Math.ceil(s.theory*.30) &&
-              c>=Math.ceil((s.practical||s.project)*.30)
+              t>=(Math.round(s.theory*30)/100) &&
+              c>=(Math.round((s.practical||s.project)*30)/100)
             ) pass++;
             else fail++;
           }
@@ -5064,6 +5082,161 @@ window.MP={getStudents:()=>students,bulkGenerate,bulkPreview,bulkPrintAll,loadDa
     };
   })();
 
+  /* ---------- Admin: Registration Certificate PDF import + permanent year-wise archive ---------- */
+  (function(){
+    const $=id=>document.getElementById(id);
+/* ---- Registration Certificate parser (shared by browser and test) ---- */
+const REG_SUBJ=[['MODERN COMPUTER APPLICATION','COMA'],['BIOLOGICAL SCIENCE','BIOS'],['POLITICAL SCIENCE','POLS'],['COMPUTER SCIENCE','COMS'],['BENGALI (A)','BNGA'],['ENGLISH (B)','ENGB'],['MATHEMATICS','MATH'],['PHILOSOPHY','PHIL'],['GEOGRAPHY','GEGR'],['CHEMISTRY','CHEM'],['SANSKRIT','SNSK'],['SANTHALI','SANT'],['SANTALI','SANT'],['HISTORY','HIST'],['PHYSICS','PHYS'],['BENGALI','BNGA'],['ENGLISH','ENGB']];
+function regSubjIn(text){
+  let t=' '+String(text||'').toUpperCase().replace(/\s+/g,' ')+' ', found=[];
+  REG_SUBJ.forEach(([n,c])=>{ let i; while((i=t.indexOf(n))>=0){ found.push([i,c]); t=t.slice(0,i)+' '.repeat(n.length)+t.slice(i+n.length); } });
+  const left=t.replace(/COMPULSORY ELECTIVES?|OPTIONAL ELECTIVE|LANGUAGES/g,' ').replace(/[^A-Z]/g,'');
+  return {codes:found.sort((a,b)=>a[0]-b[0]).map(x=>x[1]), left};
+}
+function regParsePage(items){
+  const rows=[];
+  items.filter(i=>String(i.str).trim()).sort((a,b)=>(b.y-a.y)||(a.x-b.x)).forEach(i=>{
+    const r=rows.find(r=>Math.abs(r.y-i.y)<3); if(r) r.it.push(i); else rows.push({y:i.y,it:[i]});
+  });
+  const lines=rows.map(r=>r.it.sort((a,b)=>a.x-b.x).map(i=>i.str).join(' ').replace(/\s+/g,' ').trim()).filter(Boolean);
+  const all=lines.join('\n');
+  if(!/REGISTRATION CERTIFICATE/i.test(all)) return null;
+  const rec={sl:'',date:'',name:'',ward:'',reg:'',lang:[],ce:[],opt:'',warn:[]};
+  let m;
+  if((m=/Sl\.\s*No\.\s*(\S+)/.exec(all))) rec.sl=m[1];
+  if((m=/Date:\s*(\d{2}-\d{2}-\d{4})/.exec(all))) rec.date=m[1];
+  lines.forEach(l=>{
+    if((m=/^Certified that\s+(.+)$/i.exec(l))) rec.name=m[1].trim();
+    else if((m=/^Son\s*\/\s*daughter\s*\/\s*ward of\s+(.+)$/i.exec(l))) rec.ward=m[1].trim();
+  });
+  if((m=/Registration No\.\s*is\s*(\d{6,})/i.exec(all))) rec.reg=m[1];
+  const a=lines.findIndex(l=>/^Subjects Offered/i.test(l)), b=lines.findIndex(l=>/Signature of H/i.test(l));
+  let mode='', optText='';
+  for(let i=a+1;i<(b>a?b:lines.length);i++){
+    const l=lines[i];
+    if(/^Languages/i.test(l)){ const r=regSubjIn(l); rec.lang=r.codes; if(r.left.length>=3) rec.warn.push(l); mode='C'; }
+    else if(/^Optional Elective/i.test(l)){ mode='O'; optText+=' '+l; }
+    else if(mode==='C'){ const r=regSubjIn(l); rec.ce.push(...r.codes); if(r.left.length>=3) rec.warn.push(l); }
+    else if(mode==='O'){ optText+=' '+l; }
+  }
+  if(optText){ const r=regSubjIn(optText); rec.opt=r.codes[0]||''; if(r.left.length>=3||r.codes.length>1) rec.warn.push(optText.trim()); }
+  return rec;
+}
+
+    async function loadPdfLib(){
+      if(window.pdfjsLib) return;
+      await new Promise((res,rej)=>{ const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'; sc.onload=res; sc.onerror=()=>rej(new Error('Could not load the PDF reader. Check your internet connection.')); document.head.appendChild(sc); });
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+    async function readCerts(file){
+      await loadPdfLib();
+      const doc=await window.pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise, out=[];
+      for(let p=1;p<=doc.numPages;p++){
+        const tc=await (await doc.getPage(p)).getTextContent();
+        const r=regParsePage(tc.items.map(i=>({str:i.str,x:i.transform[4],y:i.transform[5]}))); if(r) out.push(r);
+      }
+      return out;
+    }
+    const digits=v=>String(v==null?'':v).replace(/\D/g,'');
+    const nkey=v=>String(v||'').toUpperCase().replace(/[^A-Z ]/g,' ').replace(/\s+/g,' ').trim();
+    function slotNames(st){
+      const keys=Object.keys(st), out=keys.filter(k=>/^s\d+$/.test(normalizeHeader(k))).slice(0,6);
+      for(let n=1;out.length<6;n++){ const nm='S-'+n; if(!keys.includes(nm)&&!out.includes(nm)) out.push(nm); }
+      return out;
+    }
+    function certSlots(c){ const main=c.lang.concat(c.ce).slice(0,5); return [0,1,2,3,4].map(i=>main[i]||'').concat([c.opt||'']); }
+    function applyCert(st,c){
+      const sn=slotNames(st), vals=certSlots(c);
+      sn.forEach((k,i)=>{ st[k]=vals[i]; });
+      if(!digits(getStudentReg(st))) st[sbKey(st,[/^registration/,/^regno/,/^regn/])||'Registration']=c.reg;
+      const gk=Object.keys(st).find(k=>/father|guardian|ward/.test(normalizeHeader(k)));
+      if(!(gk&&String(st[gk]||'').trim())) st[gk||'Father / Guardian']=c.ward;
+    }
+    function changedSlots(st,c){
+      const sn=slotNames(st), vals=certSlots(c);
+      return sn.some((k,i)=>String(subjCode(st[k]||'')||'')!==vals[i]);
+    }
+    $('importRegBtn').onclick=()=>{ if(requireAdmin()) $('regCertFile').click(); };
+    $('regCertFile').onchange=async()=>{
+      const file=$('regCertFile').files[0]; $('regCertFile').value=''; if(!file||!requireAdmin()) return;
+      const btn=$('importRegBtn'), label=btn.textContent; btn.textContent='Reading PDF…'; btn.disabled=true;
+      try{
+        const certs=await readCerts(file);
+        if(!certs.length){ alert('No Registration Certificates found in this PDF.'); return; }
+        const byReg={}, byName={};
+        students.forEach(st=>{ const r=digits(getStudentReg(st)); if(r) byReg[r]=st; (byName[nkey(getStudentName(st))]=byName[nkey(getStudentName(st))]||[]).push(st); });
+        const match=[], add=[], used=new Set(); let withOpt=0, warn=[];
+        certs.forEach(c=>{
+          if(c.opt) withOpt++; if(c.warn.length) warn.push(c.name+' — '+c.warn[0]);
+          let st=byReg[c.reg]; if(!st){ const l=byName[nkey(c.name)]||[]; if(l.length===1) st=l[0]; }
+          if(st&&!used.has(st)){ used.add(st); match.push([st,c]); } else add.push(c);
+        });
+        const changed=match.filter(([st,c])=>changedSlots(st,c)).length;
+        const notInPdf=students.length-match.length;
+        const year=((certs[0].date||'').split('-')[2])||$('arcYear').value;
+        const msg='Registration certificates read: '+certs.length+'\n'+
+          '• With Optional Elective (S-6): '+withOpt+'   • Without: '+(certs.length-withOpt)+'\n'+
+          '• Matched with students already in portal: '+match.length+' (subjects will change for '+changed+')\n'+
+          '• New students to be added: '+add.length+'\n'+
+          '• Portal students not in this PDF (left unchanged): '+notInPdf+'\n'+
+          (warn.length?'• Unrecognised subject text on '+warn.length+' certificate(s): '+warn.slice(0,3).join('; ')+'\n':'')+
+          '\nSubjects are set from the certificate: S-1/S-2 languages, S-3 to S-5 compulsory electives, S-6 Optional Elective. Registration No. and Guardian are filled only where blank.\n\nSave now and also store it permanently for year '+year+'?';
+        if(!confirm(msg)) return;
+        const backup=JSON.stringify(students), backupH=importedHeaders.slice();
+        match.forEach(([st,c])=>applyCert(st,c));
+        add.forEach(c=>{ const st={sl:students.length+1,'Registration':c.reg,'Name':c.name}; applyCert(st,c); students.push(st); });
+        if(importedHeaders.length){ const seen=new Set(importedHeaders); students.forEach(x=>Object.keys(x).forEach(k=>{ if(k!=='sl'&&!seen.has(k)){ seen.add(k); importedHeaders.push(k); } })); }
+        try{
+          await persistStudents();
+          $('arcYear').value=year;
+          let arc='';
+          try{ await saveArchive(year); arc=' Also stored permanently under year '+year+'.'; }catch(e){ arc=' (Permanent year copy failed: '+e.message+' — press “Save this year permanently”.)'; }
+          alert('Saved. Updated: '+match.length+', added: '+add.length+'.'+arc);
+        }catch(e){ students=JSON.parse(backup); importedHeaders=backupH; renderStudents(); alert('Save failed: '+e.message); }
+      }catch(e){ alert('Could not read the PDF: '+e.message); }
+      finally{ btn.textContent=label; btn.disabled=false; }
+    };
+
+    const IDX='xiarchive_index';
+    async function refreshArc(){
+      try{
+        const d=await db.collection('students').doc(IDX).get();
+        const yrs=((d.exists&&d.data().years)||[]).slice().sort().reverse(), sel=$('arcSel'), cur=sel.value;
+        sel.innerHTML=yrs.length?yrs.map(y=>'<option value="'+y+'">'+y+'</option>').join(''):'<option value="">— none saved —</option>';
+        if(yrs.includes(cur)) sel.value=cur;
+      }catch(e){}
+    }
+    async function saveArchive(year){
+      students.forEach((x,i)=>x.sl=i+1);
+      await db.collection('students').doc('xiarchive_'+year).set({year:year,count:students.length,students:students,savedAt:firebase.firestore.FieldValue.serverTimestamp()});
+      await db.collection('students').doc(IDX).set({years:firebase.firestore.FieldValue.arrayUnion(year)},{merge:true});
+      refreshArc();
+    }
+    $('arcSaveBtn').onclick=async()=>{
+      if(!requireAdmin()) return;
+      if(!students.length){ alert('No students to save.'); return; }
+      const y=($('arcYear').value||'').trim();
+      if(!/^\d{4}$/.test(y)){ alert('Enter the year as 4 digits, e.g. 2026.'); return; }
+      if(!confirm('Store these '+students.length+' students permanently under year '+y+'? (An earlier copy of '+y+' will be replaced.)')) return;
+      try{ await saveArchive(y); alert('Stored permanently for year '+y+' ('+students.length+' students).'); }
+      catch(e){ alert('Save failed: '+e.message); }
+    };
+    $('arcFetchBtn').onclick=async()=>{
+      if(!requireAdmin()) return;
+      const y=$('arcSel').value; if(!y){ alert('No saved year selected.'); return; }
+      if(students.length&&!confirm('Replace the list now on screen with the saved data of year '+y+'?')) return;
+      try{
+        const d=await db.collection('students').doc('xiarchive_'+y).get();
+        if(!d.exists||!Array.isArray(d.data().students)){ alert('No saved data found for '+y+'.'); return; }
+        students=d.data().students; importedHeaders=[]; $('arcYear').value=y;
+        renderStudents(); updateDashboard();
+        alert('Loaded '+students.length+' students of year '+y+'. Press “Save All Students” if you want this to become the active list.');
+      }catch(e){ alert('Fetch failed: '+e.message); }
+    };
+    $('arcSel').addEventListener('focus',refreshArc);
+    setTimeout(refreshArc,4000);
+  })();
+
   /* ---------- Admin: result link generator (inside Subjects & Exam Schedule) ---------- */
   (function(){
     const host=document.getElementById('subjects'); if(!host) return;
@@ -5136,7 +5309,7 @@ window.MP={getStudents:()=>students,bulkGenerate,bulkPreview,bulkPrintAll,loadDa
   fillSubjects();
   ready().catch(e=>msg(e.message));
 
-  const pm=m=>Math.ceil(m*0.30);
+  const pm=m=>(Math.round(m*30)/100);
   function val(r,f){ if(!r) return undefined; const v=r[f]; return (v===''||v===undefined||v===null)?'AB':(Number(v)||0); }
   const nAB=v=>(v==='AB'||v===undefined)?0:v;
   /* Traditional order: 1st language, 2nd language, then electives (science group first, then humanities) */
@@ -5206,21 +5379,22 @@ window.MP={getStudents:()=>students,bulkGenerate,bulkPreview,bulkPrintAll,loadDa
       });
 
       /* ---- WBCHSE best-of-five: 2 languages + best 3 electives; 6th subject is additional (not counted); 30% in each counted subject ---- */
-      const anyP=rowsD.some(o=>o.state==='P');
+      const anyP=rowsD.some(o=>o.state==='P'&&!(mode!=='COMB'&&o.c===xiOptCode(st)));
       const wantOverall=(choice==='*'&&pool.length>1);
       let counted=null, overall=null, t5=0, fm5=0, need=[];
       if(wantOverall){
         const L=rowsD.filter(o=>o.lang), E=rowsD.filter(o=>!o.lang);
         const best=E.filter(o=>o.state==='M').sort((p,q2)=>((q2.ok?1:0)-(p.ok?1:0))||(q2.t-p.t)).slice(0,3);
         const noBest=(mode!=='COMB'); /* Semester I (+Supp): no Best of Five, plain total like Sem-III; Best of Five only in the Full result */
-        const cs=new Set(noBest?rowsD.map(o=>o.c):L.concat(E.length>3?best:E).map(o=>o.c));
+        const optC=noBest?xiOptCode(st):'';
+        const cs=new Set(noBest?rowsD.filter(o=>o.c!==optC).map(o=>o.c):L.concat(E.length>3?best:E).map(o=>o.c));
         if(!anyP) counted=cs;
         const cr=rowsD.filter(o=>cs.has(o.c));
         t5=cr.filter(o=>o.state==='M').reduce((s,o)=>s+o.t,0); fm5=cr.reduce((s,o)=>s+o.fm,0);
-        const langBad=noBest?rowsD.some(o=>o.state==='M'&&!o.ok):L.some(o=>o.state==='M'&&!o.ok), langAbs=noBest?false:L.some(o=>o.state==='A');
+        const langBad=noBest?rowsD.some(o=>o.c!==optC&&o.state==='M'&&!o.ok):L.some(o=>o.state==='M'&&!o.ok), langAbs=noBest?false:L.some(o=>o.state==='A');
         const elBad=noBest?false:(E.length>3?best.filter(o=>!o.ok).length>0||best.length<3:E.some(o=>o.state==='M'&&!o.ok));
-        const elAbs=noBest?rowsD.some(o=>o.state==='A'):cr.some(o=>!o.lang&&o.state==='A');
-        if(anyP) overall='AWAITED';
+        const elAbs=noBest?rowsD.some(o=>o.c!==optC&&o.state==='A'):cr.some(o=>!o.lang&&o.state==='A');
+        if(noBest?rowsD.some(o=>o.c!==optC&&o.state==='P'):anyP) overall='AWAITED';
         else if(langBad||elBad) overall='FAIL';
         else if(langAbs||elAbs) overall='ABSENT';
         else overall='PASS';
@@ -5234,7 +5408,7 @@ window.MP={getStudents:()=>students,bulkGenerate,bulkPreview,bulkPrintAll,loadDa
         const cells=mode==='COMB'
           ? [MS.cell(o.a,{sup:o.sup}),MS.cell(o.b),MS.cell(o.x),(o.state==='M'?'<b>'+o.t+'</b>':'&mdash;'),o.fm]
           : [o.fm,pm(o.th),MS.cell(o.a,{sup:o.sup})];
-        return {name:o.name,code:o.c,cells,res:resTxt,dim,tag:dim?'Additional subject — not counted in Best of Five':''};
+        return {name:o.name,code:o.c,cells,res:resTxt,dim,tag:dim?(mode==='COMB'?'Additional subject — not counted in Best of Five':'Optional Elective — not included in Total Marks'):''};
       });
       const label=mode==='SEM1'?'SEMESTER I':mode==='SEM1S'?'SEMESTER I (WITH SUPPLEMENTARY)':'FULL RESULT (SEMESTER I + SEMESTER II)';
       const medium=studentTakesSubject(st,'SANT')?'Santali':'Bengali';
@@ -5248,7 +5422,7 @@ window.MP={getStudents:()=>students,bulkGenerate,bulkPreview,bulkPrintAll,loadDa
       }
       const names=l=>l.map(c=>XI_NAMES[c]||c).join(', ');
       const notes=[];
-      notes.push(mode==='COMB'?'Result follows the WBCHSE Class XI Semester System: Best of Five — two languages and best three electives; a 6th subject is optional and is not counted.':'Semester I: total is the sum of marks in all subjects; Best of Five applies only to the final (Full) result after Semester II.');
+      notes.push(mode==='COMB'?'Result follows the WBCHSE Class XI Semester System: Best of Five — two languages and best three electives; a 6th subject is optional and is not counted.':'Semester I: Marks Obtained is the sum of marks in all subjects except the Optional Elective (6th subject), as in Semester-III; Best of Five applies only to the final result after Semester II.');
       notes.push(mode==='COMB'?'Minimum 30% is required separately in Semester I theory, Semester II theory and Practical/Project of each of the five counted subjects.':'Minimum 30% of the Semester I theory marks is required in each subject.');
       if(rowsD.some(o=>o.sup)) notes.push('S — marks obtained in the Semester I Supplementary Examination (replaces the earlier Semester I mark).');
       if(mode==='SEM1'&&need.length) notes.push('Not yet cleared: '+names(need)+'. You may appear in the Semester I Supplementary Examination held along with Semester II.');
@@ -5997,7 +6171,7 @@ function parseListPages(pages){
   /* ---------- (2) Supplementary lists (Class XI, Semester I) ---------- */
   const ORDER=['BNGA','SANT','ENGB','PHYS','CHEM','MATH','BIOS','COMS','COMA','HIST','GEGR','PHIL','POLS','SNSK'];
   const oi=c=>{ const i=ORDER.indexOf(c); return i<0?99:i; };
-  const LANGS=['BNGA','SANT','ENGB'], pm=m=>Math.ceil(m*0.30);
+  const LANGS=['BNGA','SANT','ENGB'], pm=m=>(Math.round(m*30)/100);
   let SP=null;
   const rollN=st=>Number(getStudentRoll(st))||0;
   async function spGenerate(){
@@ -6019,7 +6193,8 @@ function parseListPages(pages){
       });
       const L=items.filter(o=>o.lang), E=items.filter(o=>!o.lang);
       const best=E.filter(o=>o.state==='M'||o.state==='A').sort((a,b)=>((b.ok?1:0)-(a.ok?1:0))||((b.t||0)-(a.t||0))).slice(0,3);
-      const counted=new Set(L.concat(E.length>3?best:E).map(o=>o.c));
+      const optC=xiOptCode(st);
+      const counted=new Set(items.filter(o=>o.c!==optC).map(o=>o.c));
       const need=items.filter(o=>(inclAll||counted.has(o.c))&&(o.state==='A'||(o.state==='M'&&!o.ok)));
       if(need.length) out.push({st,need});
     });
@@ -6055,7 +6230,7 @@ function parseListPages(pages){
   function spPrint(){
     const g=spGroups(); if(!g){ alert('Generate the list first.'); return; }
     printPro({title:'CLASS XI — SEMESTER I SUPPLEMENTARY EXAMINATION — '+(g.mode==='full'?'LIST OF CANDIDATES (FULL LIST)':'SUBJECT-WISE LIST OF CANDIDATES'),
-      sub:'Candidates who could not clear Semester I (below 30% of theory marks or absent) in a counted subject'+(SP.inclAll?' (including additional subject)':'')+'  |  AB = Absent',
+      sub:'Candidates who could not clear Semester I (below 30% of theory marks or absent) in a counted subject (Optional Elective excluded)'+(SP.inclAll?' (including additional subject)':'')+'  |  AB = Absent',
       provisional:SP.pend.length?'PROVISIONAL — Semester I marks not yet locked for: '+SP.pend.join(', '):'',
       groups:g.groups,cols:g.cols,leftCols:g.leftCols,perPage:perPage('spRpp',1)});
   }
