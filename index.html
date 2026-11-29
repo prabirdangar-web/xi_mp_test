@@ -5630,6 +5630,7 @@ function parseListPages(pages){
       if(cur&&[...sel.options].some(o=>o.value===cur)) sel.value=cur;
     }
     fillSub();
+    { const f=$('rvxSub').closest('.field'); if(f) f.style.display='none'; }
     async function ready(){
       for(let i=0;i<60&&!auth.currentUser;i++) await new Promise(r=>setTimeout(r,250));
       if(!auth.currentUser) throw new Error('Could not connect. Please check your internet and try again.');
@@ -5640,6 +5641,67 @@ function parseListPages(pages){
       loaded=true; fillSub();
     }
     ready().catch(e=>msg(e.message));
+
+    /* ---- MP (SE) eligibility: Allowed / Under Consideration / Not Allowed + remarks + improvement suggestions + form fill-up card ---- */
+    const TIPX={
+      BNGA:'Practise grammar (সন্ধি, সমাস, কারক-বিভক্তি), read every prescribed text and write answers in your own words.',
+      SANT:'Revise all prescribed lessons and grammar, and practise writing short answers every day.',
+      ENGB:'Revise grammar (tense, voice, narration, transformation), and practise unseen comprehension and short composition.',
+      MATH:'Solve every chapter\'s exercise daily — Arithmetic and Algebra first, then Geometry theorems and Mensuration — and practise past Madhyamik questions.',
+      PHYS:'Learn definitions, laws and formulae, practise numericals, and revise chemical equations and reactions.',
+      BIOS:'Learn labelled diagrams and key terms, and make short chapter-wise notes for revision.',
+      HIST:'Prepare timeline notes of events, practise short and explanatory answers, and revise map-based questions.',
+      GEGR:'Practise map-pointing, diagram and graph questions, and revise definitions chapter by chapter.'
+    };
+    const ELC={
+      ALLOWED:{c:'#166534',bg:'#dcfce7',bd:'#16a34a',en:'ALLOWED',bn:'অনুমোদিত'},
+      CONSIDER:{c:'#92400e',bg:'#fef3c7',bd:'#f59e0b',en:'UNDER CONSIDERATION',bn:'বিবেচনাধীন'},
+      NOT_ALLOWED:{c:'#991b1b',bg:'#fee2e2',bd:'#dc2626',en:'NOT ALLOWED',bn:'অনুমোদিত নয়'}
+    };
+    function eligX(det,pending,ff){
+      if(pending>0) return {st:'AWAITED',det,bad:[],n:0};
+      const bad=det.filter(r=>r.res==='FAIL'||r.res==='ABSENT'), n=bad.length, nA=Number((ff||{}).notAllowedFrom)||0;
+      return {st:n===0?'ALLOWED':(nA>0&&n>=nA?'NOT_ALLOWED':'CONSIDER'),det,bad,n};
+    }
+    function eligHtml(E,ff,pct,yr){
+      const k=ELC[E.st]; if(!k) return '';
+      const names=E.bad.map(r=>esc(r.name)).join(', ');
+      let rem;
+      if(E.st==='ALLOWED') rem=ff.msgA||('Congratulations! You have passed in all subjects of the MP (SE) '+yr+' Selection Test (overall '+pct+'%). You are <b>ALLOWED</b> to appear in the Madhyamik Pariksha '+yr+'. Please complete your form fill-up on the dates given below.');
+      else if(E.st==='CONSIDER') rem=ff.msgC||('You have not passed in <b>'+E.n+'</b> subject(s): <b>'+names+'</b>. Your permission to appear in the Madhyamik Pariksha '+yr+' is <b>UNDER CONSIDERATION</b> of the school. Please meet the Headmaster / class teacher with your guardian at the earliest. The final decision will be communicated by the school, and form fill-up can be done only after the school\'s permission.');
+      else rem=ff.msgN||('You have not passed in <b>'+E.n+'</b> subject(s): <b>'+names+'</b>. At this stage you are <b>NOT ALLOWED</b> to appear in the Madhyamik Pariksha '+yr+' through the school. Please contact the Headmaster with your guardian to discuss the way forward.');
+      const sug=[];
+      E.bad.forEach(r=>{
+        if(r.res==='ABSENT'){ sug.push('<b>'+esc(r.name)+'</b>: you were absent. Inform the school with a valid reason or medical paper and prepare this subject fully.'); return; }
+        let t='<b>'+esc(r.name)+'</b>: you scored '+r.t+'/100 — at least <b>'+(25-r.t)+'</b> more mark(s) were needed to reach the pass mark of 25. '+(TIPX[r.code]||'Revise the full syllabus and practise previous questions.');
+        if(Number(r.f)<5) t+=' Your IFE mark is low ('+r.f+'/10) — complete all pending project / internal work with your subject teacher.';
+        sug.push(t);
+      });
+      E.det.filter(r=>r.res==='PASS'&&r.t!==null&&r.t<40).forEach(r=>sug.push('<b>'+esc(r.name)+'</b>: passed with '+r.t+'/100 — a narrow margin. Keep revising regularly to build a safe score. '+(TIPX[r.code]||'')));
+      if(E.st!=='ALLOWED'||sug.length){
+        sug.push('Study at a fixed time every day (2–3 hours at home) and revise your weakest subject first.');
+        sug.push('Solve previous years\' Madhyamik question papers and school test papers, then show your answers to the subject teacher.');
+        sug.push('Attend every class and clear doubts with your subject teacher on the same day.');
+      } else sug.push('Keep up the good work — continue regular revision and practise past Madhyamik questions.');
+      return '<div style="margin-top:14px;border:2px solid '+k.bd+';border-radius:12px;background:'+k.bg+';padding:14px 16px;page-break-inside:avoid">'+
+        '<div style="font-size:12px;font-weight:700;color:'+k.c+';letter-spacing:.4px">PERMISSION TO APPEAR IN MADHYAMIK PARIKSHA '+esc(yr)+' (MP SE)</div>'+
+        '<div style="font-size:22px;font-weight:800;color:'+k.c+';margin:4px 0 8px">'+k.en+' <span style="font-size:15px">/ '+k.bn+'</span></div>'+
+        '<div style="font-size:13px;line-height:1.55;color:#1e293b"><b>Remarks:</b> '+rem+'</div>'+
+        '<div style="font-size:13px;font-weight:700;color:'+k.c+';margin:10px 0 4px">Suggestions for improvement</div>'+
+        '<ul style="margin:0;padding-left:20px;font-size:12.5px;line-height:1.55;color:#1e293b">'+sug.map(x=>'<li style="margin-bottom:3px">'+x+'</li>').join('')+'</ul></div>';
+    }
+    function feeHtmlX(ff,st,yr){
+      if(!ff||ff.show===false||!Array.isArray(ff.fees)||!ff.fees.length||st==='NOT_ALLOWED'||st==='AWAITED') return '';
+      const total=ff.fees.reduce((a,x)=>a+(Number(x.a)||0),0);
+      const row=(l,v,big)=>'<tr><td style="padding:8px 10px;width:34%;background:#ffedd5;color:#7c2d12;font-weight:700;border:1px solid #fdba74;font-size:13px">'+l+'</td><td style="padding:8px 10px;background:#fff7ed;border:1px solid #fdba74;font-weight:700;color:'+(big?'#b91c1c':'#431407')+';font-size:'+(big?'20px':'13px')+'">'+v+'</td></tr>';
+      return '<div style="margin-top:14px;border:2px solid #ea580c;border-radius:12px;overflow:hidden;background:#fff7ed;page-break-inside:avoid">'+
+        '<div style="background:linear-gradient(90deg,#9a3412,#ea580c);color:#fff;padding:11px 14px;font-weight:800;font-size:16px">MP (SE) '+esc(yr)+' Form Fill-up (Madhyamik Pariksha)</div>'+
+        '<table style="width:100%;border-collapse:collapse">'+
+        row('Form fill-up date',esc(ff.dates||'—'))+row('Last date',esc(ff.lastDate||'—'))+
+        row('Fee break-up (Rs.)',ff.fees.map(x=>esc(x.h)+' '+(Number(x.a)||0)).join(', '))+
+        row('Total fee','Rs. '+total,true)+'</table>'+
+        '<div style="padding:9px 12px;font-size:12px;color:#57534e">'+esc(ff.note||'The fee is to be deposited at the school office on the form fill-up date.')+(st==='CONSIDER'?' <b>Form fill-up is possible only if the school permits you to appear.</b>':'')+'</div></div>';
+    }
     const show=v=>v===undefined?'<span style="color:#94a3b8">Awaited</span>':(v==='AB'?'<b style="color:#b91c1c">AB</b>':v);
     async function go(){
       const q={bs:normBs($('rvxBs').value),dob:normDob($('rvxDob').value),roll:$('rvxRoll').value.trim().toUpperCase(),sec:$('rvxSec').value.trim().toUpperCase()};
@@ -5651,9 +5713,9 @@ function parseListPages(pages){
         const hits=stuX.filter(s=>(!q.bs||normBs(regX(s))===q.bs)&&(!q.dob||dobX(s)===q.dob)&&(!q.roll||String(rollX(s)).trim().toUpperCase()===q.roll)&&(!q.sec||secX(s)===q.sec));
         if(!hits.length){ msg('No matching record found. Please check the details you entered. If your Date of Birth is not on record, contact the school.'); return; }
         if(hits.length>1){ msg('More than one student matches. Please fill in one more detail (for example Section).'); return; }
-        let pubX={}; try{ const pc=await db.collection('mpStudents').doc('mpConfig').get(); pubX=(pc.exists&&pc.data().publish)||{}; }catch(e){ pubX={}; }
+        let pubX={}, ffX={}; try{ const pc=await db.collection('mpStudents').doc('mpConfig').get(); pubX=(pc.exists&&pc.data().publish)||{}; ffX=(pc.exists&&pc.data().formfill)||{}; }catch(e){ pubX={}; ffX={}; }
         if(!pubX.result){ msg(pubX.note||'Result is not published yet. Please wait for the school\'s announcement.'); return; }
-        const st=hits[0], lang=langX(st), choice=$('rvxSub').value;
+        const st=hits[0], lang=langX(st), choice='*'; /* All subjects is fixed */
         /* Traditional order: 1st language, 2nd language, science group (Maths, Physical Science, Life Science), then History, Geography */
         const ORD=['BNGA','SANT','ENGB','MATH','PHYS','BIOS','HIST','GEGR'];
         const oi=c=>{ const i=ORD.indexOf(c); return i<0?99:i; };
@@ -5677,6 +5739,12 @@ function parseListPages(pages){
           summary.push(['Percentage',pending?'<span class="ms-r-aw">Awaited</span>':'<b>'+(done?(grand/(done*100)*100).toFixed(2):'0.00')+' %</b>']);
           summary.push(['Result','<span class="ms-res">'+(pending?'<span class="ms-r-aw">Awaited</span>':absn?'<span class="ms-r-fail">ABSENT IN '+absn+' SUBJECT(S)</span>':fails?'<span class="ms-r-fail">NOT PASSED</span>':'<span class="ms-r-pass">PASSED</span>')+'</span>']);
         }
+        const fullSel=(choice==='*'&&pool.length>1), yrX=String(ffX.year||'2027');
+        const det=rows.map(r=>{ const t=parseFloat(String(r.cells[2]).replace(/<[^>]+>/g,'')); return {code:r.code,name:r.name,res:r.res,t:isNaN(t)?null:t,w:r.cells[0],f:r.cells[1]}; });
+        const E=fullSel?eligX(det,pending,ffX):null;
+        const pctX=(done&&pending===0)?(grand/(done*100)*100).toFixed(2):'0.00';
+        if(E&&ELC[E.st]) summary.push(['Permission for MP '+yrX,'<b style="color:'+ELC[E.st].c+'">'+ELC[E.st].en+'</b>']);
+        const cardHtml=E?(eligHtml(E,ffX,pctX,yrX)+feeHtmlX(ffX,E.st,yrX)):'';
         const html=MS.build({
           title:'Class X — MP (SE) 2027 Selection Test',
           who:[['Name of Candidate',String(nameX(st)||'')],['B.S. Portal ID',normBs(regX(st))],['Class / Section','X-'+secX(st)],['Roll No.',String(rollX(st)||'')],['Date of Birth',dobX(st)],['1st Language',lang==='SANT'?'Santali':'Bengali']],
@@ -5685,8 +5753,8 @@ function parseListPages(pages){
           notes:['Each subject: Written 90 + IFE (Internal Formative Evaluation) 10 = Full Marks 100. Pass mark: 25 out of 100 in each subject.','AB = Absent. Only finalised (locked) marks are shown. For official results refer to the school.']
         });
         const title='Class X MP (SE) 2027 — '+String(nameX(st)||'');
-        $('rvxOut').innerHTML='<div class="panel"><div class="ms-wrap">'+html+'</div><div class="toolbar noprint" style="margin-top:12px"><button class="btn secondary" id="rvxPrint">🖨 Print Marksheet</button></div></div>';
-        $('rvxPrint').onclick=()=>MS.print(html,title);
+        $('rvxOut').innerHTML='<div class="panel"><div class="ms-wrap">'+html+'</div>'+cardHtml+(fullSel?'':'<div class="rv-note" style="margin-top:10px">Select <b>All subjects</b> to see whether you are allowed to appear in the Madhyamik Pariksha '+esc(yrX)+', with remarks and suggestions.</div>')+'<div class="toolbar noprint" style="margin-top:12px"><button class="btn secondary" id="rvxPrint">🖨 Print Marksheet</button></div></div>';
+        $('rvxPrint').onclick=()=>MS.print(html+cardHtml,title);
         msg(pending?'Some subjects are still awaiting finalised marks.':'');
       }catch(e){ msg('Could not load result: '+e.message); }
       finally{ $('rvxGo').disabled=false; }
@@ -6257,5 +6325,73 @@ function parseListPages(pages){
 </script>
 
 
+
+<script>
+/* ===================== ADMIN: MP (SE) FORM FILL-UP (year, dates, fee) + ELIGIBILITY RULES  -> mpStudents/mpConfig.formfill ===================== */
+(function(){
+  const $=id=>document.getElementById(id);
+  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const host=$('mp_programme'); if(!host) return;
+  const d=document.createElement('div'); d.className='panel'; d.id='mpFormfillPanel';
+  d.innerHTML=
+   '<h3 style="margin:0 0 6px">🎓 MP (SE) Form Fill-up &amp; Permission Rules (Admin)</h3>'+
+   '<div class="subtitle" style="margin-bottom:10px">Shown to students on the Class X result page. A student who passes <b>all subjects (25 out of 100)</b> is <b>ALLOWED</b>; one who fails or is absent in one or more subjects is <b>UNDER CONSIDERATION</b> (or <b>NOT ALLOWED</b> if you set the limit below). Remarks and improvement suggestions are generated automatically.</div>'+
+   '<div class="toolbar">'+
+     '<div class="field"><label>Madhyamik (MP SE) Year</label><input id="ffYear" value="2027" style="width:90px"></div>'+
+     '<div class="field" style="flex:1;min-width:260px"><label>Form fill-up date(s)</label><input id="ffDates" placeholder="e.g. 04-12-2026, 07-12-2026, 09-12-2026"></div>'+
+     '<div class="field"><label>Last date</label><input id="ffLast" placeholder="e.g. 10-12-2026" style="width:150px"></div>'+
+   '</div>'+
+   '<div style="margin:10px 0 4px;font-weight:700">Fee break-up (Rs.)</div>'+
+   '<div class="tablewrap"><table><thead><tr><th>Fee head</th><th style="width:140px">Amount (Rs.)</th><th style="width:60px"></th></tr></thead><tbody id="ffFeeBody"></tbody>'+
+   '<tfoot><tr><td style="text-align:right"><b>Total fee</b></td><td><b id="ffTotal">0</b></td><td></td></tr></tfoot></table></div>'+
+   '<button class="btn light" id="ffAddRow" style="margin:6px 0">➕ Add fee head</button>'+
+   '<div class="toolbar" style="margin-top:8px">'+
+     '<div class="field" style="flex:1;min-width:260px"><label>Note under the fee card (optional)</label><input id="ffNote" placeholder="The fee is to be deposited at the school office on the form fill-up date."></div>'+
+     '<div class="field"><label>NOT ALLOWED if failed in … or more subjects (0 = never)</label><input id="ffNA" type="number" min="0" max="10" value="0" style="width:90px"></div>'+
+     '<label style="display:inline-flex;align-items:center;gap:6px;font-size:13px"><input type="checkbox" id="ffShow" checked> Show fee card to students</label>'+
+   '</div>'+
+   '<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:700">Custom remark texts (optional — leave blank to use the automatic wording)</summary>'+
+     '<div class="field" style="margin-top:6px"><label>Remark for ALLOWED</label><textarea id="ffMsgA" rows="2" style="width:100%"></textarea></div>'+
+     '<div class="field"><label>Remark for UNDER CONSIDERATION</label><textarea id="ffMsgC" rows="2" style="width:100%"></textarea></div>'+
+     '<div class="field"><label>Remark for NOT ALLOWED</label><textarea id="ffMsgN" rows="2" style="width:100%"></textarea></div>'+
+   '</details>'+
+   '<div class="toolbar" style="margin-top:10px"><button class="btn success" id="ffSave">💾 Save Form Fill-up Settings</button> <button class="btn light" id="ffReload">Reload</button></div>'+
+   '<div class="rv-note" id="ffMsg"></div>';
+  host.appendChild(d);
+  const ref=()=>db.collection('mpStudents').doc('mpConfig');
+  function addRow(h,a){
+    const tr=document.createElement('tr');
+    tr.innerHTML='<td><input class="ff-h" style="width:100%" placeholder="e.g. Enrolment" value="'+esc(h||'')+'"></td><td><input class="ff-a" type="number" min="0" style="width:100%" value="'+(a===undefined||a===''?'':esc(a))+'"></td><td><button class="btn danger ff-d" type="button">🗑</button></td>';
+    tr.querySelector('.ff-a').oninput=total; tr.querySelector('.ff-d').onclick=()=>{ tr.remove(); total(); };
+    $('ffFeeBody').appendChild(tr);
+  }
+  function total(){ let t=0; d.querySelectorAll('.ff-a').forEach(i=>t+=Number(i.value)||0); $('ffTotal').textContent=t; }
+  $('ffAddRow').onclick=()=>addRow('','');
+  let loaded=false;
+  async function load(){
+    try{
+      const s=await ref().get(), f=(s.exists&&s.data().formfill)||{};
+      $('ffYear').value=f.year||'2027'; $('ffDates').value=f.dates||''; $('ffLast').value=f.lastDate||''; $('ffNote').value=f.note||'';
+      $('ffNA').value=Number(f.notAllowedFrom)||0; $('ffShow').checked=f.show!==false;
+      $('ffMsgA').value=f.msgA||''; $('ffMsgC').value=f.msgC||''; $('ffMsgN').value=f.msgN||'';
+      $('ffFeeBody').innerHTML=''; (Array.isArray(f.fees)&&f.fees.length?f.fees:[{h:'',a:''}]).forEach(x=>addRow(x.h,x.a)); total(); loaded=true;
+      $('ffMsg').textContent=f.updatedAt?'Last saved: '+new Date(f.updatedAt).toLocaleString('en-GB'):'Not saved yet — students will see no fee card until you save.';
+    }catch(e){ $('ffMsg').textContent='Could not load: '+e.message; }
+  }
+  $('ffReload').onclick=load;
+  $('ffSave').onclick=async()=>{
+    if(typeof isAdmin!=='function'||!isAdmin()){ alert('Administrator permission required.'); return; }
+    const fees=[]; d.querySelectorAll('#ffFeeBody tr').forEach(tr=>{ const h=tr.querySelector('.ff-h').value.trim(), a=Number(tr.querySelector('.ff-a').value)||0; if(h||a) fees.push({h:h||'Fee',a}); });
+    const year=$('ffYear').value.trim();
+    if(!/^\d{4}$/.test(year)){ alert('Enter a valid 4-digit Madhyamik year, e.g. 2027.'); return; }
+    const f={year,dates:$('ffDates').value.trim(),lastDate:$('ffLast').value.trim(),fees,total:fees.reduce((a,x)=>a+x.a,0),note:$('ffNote').value.trim(),
+      notAllowedFrom:Math.max(0,Number($('ffNA').value)||0),show:$('ffShow').checked,msgA:$('ffMsgA').value.trim(),msgC:$('ffMsgC').value.trim(),msgN:$('ffMsgN').value.trim(),
+      updatedAt:Date.now(),updatedBy:(typeof currentUser!=='undefined'&&currentUser&&currentUser.email)||''};
+    try{ await ref().set({formfill:f},{merge:true}); $('ffMsg').textContent='Saved ✔ '+new Date().toLocaleTimeString('en-GB'); }
+    catch(e){ alert('Save failed: '+e.message); }
+  };
+  setInterval(()=>{ const a=typeof isAdmin==='function'&&isAdmin(); if(a&&!loaded) load(); },1500);
+})();
+</script>
 </body>
 </html>
