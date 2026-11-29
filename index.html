@@ -2129,14 +2129,16 @@ function studentTakesSubject(student,subjectCode){
   const flag=getSubjectFlag(student,subjectCode);
   return flag===undefined ? false : flag;
 }
-/* Optional Elective = the "Optional Elective" column from the Registration Certificate import; if that column is absent, the 6th slot of the XI-REG sheet. "" when none. */
+/* Optional Elective = the "Optional Elective" column written by the Registration Certificate import (never guessed from slot order). */
+function xiOptKey(student){ return Object.keys(student).find(k=>/^(optionalelective|optelective|optionalsubject)$/.test(normalizeHeader(k)))||null; }
 function xiOptCode(student){
-  try{
-    /* 1) explicit "Optional Elective" column (set by the Registration Certificate import) - exact, blank = no optional subject */
-    const ok=Object.keys(student).find(k=>/^(optionalelective|optelective|optionalsubject)$/.test(normalizeHeader(k)));
-    if(ok) return subjCode(student[ok])||"";
-    /* 2) otherwise the 6th slot of the XI-REG sheet */
-    const sk=getSlotKeys(student); if(!sk||sk.length<6) return ""; const v=subjCode(student[sk[5]]); return v||""; }catch(e){ return ""; }
+  /* Optional Elective comes ONLY from the "Optional Elective" column written by the Registration Certificate import.
+     (The position of a subject in the Excel slots S-1..S-6 is not reliable, so it is never guessed.) Blank = no optional subject. */
+  try{ const ok=xiOptKey(student); return ok?(subjCode(student[ok])||""):""; }catch(e){ return ""; }
+}
+/* students who take 6 subjects but have no Optional Elective column yet -> certificate import still needed */
+function xiOptMissing(){
+  try{ return students.filter(st=>!xiOptKey(st)&&SUBJECTS.filter(c=>studentTakesSubject(st,c)).length>=6).length; }catch(e){ return 0; }
 }
 function subjectWiseCounts(subjectList){
   const counts={};
@@ -3080,6 +3082,7 @@ async function generateXiTab(){
   }else{
     box.className="lockbox ok"; box.textContent="✅ All required marks sheets are locked — "+XT_LABEL[mode]+"."+(mode==="COMB"?" WBCHSE rule: Grand Total = highest marks in 5 subjects (2 languages + best 3 electives), Full Marks 500; % = Total ÷ 500 × 100. 6th subject is shown but not counted (greyed).":mode==="SEM2"?" WBCHSE rule (final semester): Grand Total = 2 languages + best 3 electives (Best of Five); 6th subject is shown but not counted (greyed).":" Semester I: plain total of all subjects except the Optional Elective (6th subject, greyed, not counted) — no Best of Five; pass = 30% of theory in each counted subject.")+" Rank is on grand total (ties share the same rank).";
   }
+  if(mode==="SEM1"){ const miss=xiOptMissing(); if(miss) box.textContent+="  ⚠ Optional Elective is not set for "+miss+" student(s) who take 6 subjects, so all their subjects are counted — import the Registration Certificate PDF (Student Database)."; }
   renderXiTab();
 }
 function xtSubLabels(){
