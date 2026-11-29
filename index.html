@@ -2993,7 +2993,7 @@ async function generateXiTab(){
         if(isBlank(r.theory)&&isBlank(r.component)){abs++;return{state:"A"}}
         const a=Number(r.theory)||0,b=Number(r.component)||0,t=a+b; total+=t;
         if(a<xtPassMin(th)||b<xtPassMin(cm))fail++;
-        return{state:"M",parts:[a,b],t,fm:th+cm};
+        return{state:"M",parts:[a,b],t,fm:th+cm,ok:!(a<xtPassMin(th)||b<xtPassMin(cm)),code:c};
       }
       fm+=th*2+cm; const m1=data[c].SEM1,m2=data[c].SEM2;
       if(m1===null||m2===null){missing++;return{state:"P"}}
@@ -3004,6 +3004,25 @@ async function generateXiTab(){
       if(!ok)fail++;
       return{state:"M",parts:[a,b,x],t,fm:th*2+cm,ok,code:c,sup:!!r1.sup,blank:[isBlank(r1.theory),isBlank(r2.theory),isBlank(r2.component)]};
     });
+    if(mode==="SEM2"){
+      /* WBCHSE Class XI rule (final semester, like Sem-IV): Grand Total = 2 languages + best 3 electives; 6th subject shown but not counted.
+         Pass = minimum 30% in theory and in project/practical of each counted subject. Semester I has NO best-five (plain total, like Sem-III). */
+      const LANGS=["BNGA","SANT","ENGB"];
+      const L=[],E=[];
+      subs.forEach((c,i)=>{ if(!studentTakesSubject(st,c)) return; (LANGS.includes(c)?L:E).push({c,i,cell:cells[i]}); });
+      const mOf=o=>o.cell.state==="M";
+      const elM=E.filter(mOf).sort((a,b)=>((b.cell.ok?1:0)-(a.cell.ok?1:0))||(b.cell.t-a.cell.t));
+      const best=elM.slice(0,3);
+      const counted=new Set(L.concat(E.length>3?best:E).map(o=>o.c));
+      cells.forEach((c,i)=>{ if(c.state!=="N") c.counted=counted.has(subs[i]); });
+      const cr=L.concat(E).filter(o=>counted.has(o.c));
+      const t5=cr.filter(mOf).reduce((a,o)=>a+o.cell.t,0);
+      const fm5=cr.reduce((a,o)=>{const sc=SCHEMES[o.c]; return a+sc.theory+(sc.practical||sc.project||0);},0);
+      const bad=cr.filter(o=>o.cell.state==="M"&&!o.cell.ok).length+(E.length>3&&best.length<3?1:0);
+      const absC=cr.filter(o=>o.cell.state==="A").length;
+      const res=missing?"INCOMPLETE":bad?"FAIL":absC?"ABSENT":"PASS";
+      return{student:st,cells,total:t5,fm:fm5,pct:fm5?t5/fm5*100:0,fail:bad,abs:absC,missing,result:res};
+    }
     if(mode==="COMB"){
       /* WBCHSE Class XI rule: Grand Total = highest marks in FIVE subjects (2 languages + best 3 electives), Full Marks 500.
          Pass = 30% in theory (Sem I & Sem II) and project/practical separately in those five; 6th subject is optional. */
@@ -3037,7 +3056,7 @@ async function generateXiTab(){
     box.className="lockbox";
     box.textContent="⚠ PROVISIONAL — marks not yet locked for: "+[...new Set(xtPending)].join(", ")+". Ranks will change once all are locked.";
   }else{
-    box.className="lockbox ok"; box.textContent="✅ All required marks sheets are locked — "+XT_LABEL[mode]+"."+(mode==="COMB"?" WBCHSE rule: Grand Total = highest marks in 5 subjects (2 languages + best 3 electives), Full Marks 500; % = Total ÷ 500 × 100. 6th subject is shown but not counted (greyed).":"")+" Rank is on grand total (ties share the same rank).";
+    box.className="lockbox ok"; box.textContent="✅ All required marks sheets are locked — "+XT_LABEL[mode]+"."+(mode==="COMB"?" WBCHSE rule: Grand Total = highest marks in 5 subjects (2 languages + best 3 electives), Full Marks 500; % = Total ÷ 500 × 100. 6th subject is shown but not counted (greyed).":mode==="SEM2"?" WBCHSE rule (final semester): Grand Total = 2 languages + best 3 electives (Best of Five); 6th subject is shown but not counted (greyed).":" Semester I: plain total of all subjects (no Best of Five), pass = 30% of theory in each subject.")+" Rank is on grand total (ties share the same rank).";
   }
   renderXiTab();
 }
@@ -3078,7 +3097,7 @@ function renderXiTab(){
   const full=document.getElementById("xtDetail").value==="full" && xtModeUsed!=="SEM1";
   const labels=xtSubLabels();
   const base=["SL","Rank","Registration No.","Name","Sex"];
-  const tail=[xtModeUsed==="COMB"?"Grand Total (Best 5)":"Grand Total","Full Marks","%","Result"];
+  const tail=[(xtModeUsed==="COMB"||xtModeUsed==="SEM2")?"Grand Total (Best 5)":"Grand Total","Full Marks","%","Result"];
   if(full){
     const sub=xtCols.map((c,i)=>{const l=labels[i].slice(); if(xtModeUsed==="SEM2") return l; return l;});
     head.innerHTML="<tr>"+base.map(h=>`<th rowspan="2">${h}</th>`).join("")+
@@ -3097,7 +3116,7 @@ function renderXiTab(){
       if(c.state==="P") return `<td colspan="${n}">—</td>`;
       if(c.state==="A") return `<td colspan="${n}" style="color:#b91c1c"><b>AB</b></td>`;
       const sc=SCHEMES[xtCols[ci]];
-      const dropped=(xtModeUsed==="COMB"&&c.counted===false);
+      const dropped=((xtModeUsed==="COMB"||xtModeUsed==="SEM2")&&c.counted===false);
       const bad=dropped?' style="color:#94a3b8;font-style:italic" title="6th subject — not counted in the best five"':(c.t<xtPassMin(c.fm)?' style="color:#b91c1c;font-weight:700"':"");
       if(!full) return `<td${bad}>${c.t}</td>`;
       const parts=xtModeUsed==="SEM2"?[...c.parts,c.t]:xtModeUsed==="COMB"?[...c.parts,c.t]:[c.t];
@@ -3216,7 +3235,7 @@ function xrTable(sec,detail){
   const idx=xtCols.map((c,i)=>i).filter(i=>sec.rows.some(r=>r.cells[i].state!=="N"));
   const hasRoll=students.some(s=>String(getStudentRoll(s))!==String(getStudentReg(s)));
   const base=["SL","Registration No."].concat(hasRoll?["Roll"]:[],["Name","Sex"]);
-  const tail=[xtModeUsed==="COMB"?"Grand Total (Best 5)":"Grand Total","Full Marks","%","Result",document.getElementById("xrRankBy").value==="med"?"Rank (Medium)":"Rank"];
+  const tail=[(xtModeUsed==="COMB"||xtModeUsed==="SEM2")?"Grand Total (Best 5)":"Grand Total","Full Marks","%","Result",document.getElementById("xrRankBy").value==="med"?"Rank (Medium)":"Rank"];
   let head;
   if(full){
     head="<tr>"+base.map(h=>`<th rowspan="2">${h}</th>`).join("")+idx.map(i=>`<th colspan="${labels[i].length}">${escapeHtml(xtCols[i])}</th>`).join("")+tail.map(h=>`<th rowspan="2">${h}</th>`).join("")+"</tr><tr>"+idx.map(i=>labels[i].map(x=>`<th>${x}</th>`).join("")).join("")+"</tr>";
@@ -3231,7 +3250,7 @@ function xrTable(sec,detail){
       if(c.state==="N") return `<td colspan="${w}" style="color:#94a3b8">·</td>`;
       if(c.state==="P") return `<td colspan="${w}">—</td>`;
       if(c.state==="A") return `<td colspan="${w}" style="color:#b91c1c"><b>AB</b></td>`;
-      const dropped=(xtModeUsed==="COMB"&&c.counted===false);
+      const dropped=((xtModeUsed==="COMB"||xtModeUsed==="SEM2")&&c.counted===false);
       const bad=dropped?' style="color:#94a3b8;font-style:italic"':(c.t<xtPassMin(c.fm)?' style="color:#b91c1c;font-weight:700"':"");
       if(!full) return `<td${bad}>${c.t}</td>`;
       const parts=xtModeUsed==="SEM1"?[c.t]:[...c.parts,c.t];
@@ -3261,7 +3280,7 @@ function xrPrint(){
     const hdr=`${schoolHdrHtml(true)}<div class="exam">CLASS XI — ${XR_LABEL[xrModeSel]} — RESULT SHEET</div>`+
       `<div class="grp">SUBJECT GROUP: ${escapeHtml(sec.gtitle)}${sec.med&&sec.med!=="ALL"?" &nbsp;|&nbsp; "+xrMedTitle(sec.med):""}${sec.sex!=="ALL"?" &nbsp;|&nbsp; "+xrSexTitle(sec.sex):""}</div>`+
       `<div class="meta">Order: ${order}${med!=="ALL"?" | Medium: "+escapeHtml(med):""} | ${xrSummary(sec).replace(/<\/?b>/g,"")}</div>`+
-      `<div class="meta">AB = Absent, — = marks not available, · = subject not taken${xtModeUsed==="COMB"?", grey italic = 6th subject (not counted)":""}</div>`+note;
+      `<div class="meta">AB = Absent, — = marks not available, · = subject not taken${(xtModeUsed==="COMB"||xtModeUsed==="SEM2")?", grey italic = 6th subject (not counted)":""}</div>`+note;
     return `<table class="${newPage&&i?"pb":(i?"gap":"")}"><thead><tr><td class="dh" colspan="${t.ncols}">${hdr}</td></tr>${t.head}</thead><tbody>${t.body}</tbody><tfoot><tr><td class="df" colspan="${t.ncols}"><div class="sig"><span>Prepared by</span><span>Checked by</span><span>Headmaster</span></div>${schoolFootHtml()}</td></tr></tfoot></table>`;
   }).join("");
   const w=window.open("","_blank");
@@ -3298,11 +3317,12 @@ function xbBest(r){
     rows.push({c,i,x,state:x.state,t:x.t,fm:x.fm!==undefined?x.fm:(mode==="SEM1"?th:mode==="SEM2"?th+cm:th*2+cm),ok,lang:LANGS.includes(c)}); });
   const L=rows.filter(o=>o.lang), E=rows.filter(o=>!o.lang), anyP=rows.some(o=>o.state==="P");
   const best=E.filter(o=>o.state==="M").sort((p,q)=>((q.ok?1:0)-(p.ok?1:0))||(q.t-p.t)).slice(0,3);
-  const cs=new Set(L.concat(E.length>3?best:E).map(o=>o.c)), cr=rows.filter(o=>cs.has(o.c));
+  const noBest=(mode==="SEM1"); /* Semester I: no Best of Five (plain total, like Sem-III); Best of Five applies in Sem II / Combined */
+  const cs=new Set(noBest?rows.map(o=>o.c):L.concat(E.length>3?best:E).map(o=>o.c)), cr=rows.filter(o=>cs.has(o.c));
   const t5=cr.filter(o=>o.state==="M").reduce((a,o)=>a+o.t,0), fm5=cr.reduce((a,o)=>a+o.fm,0);
-  const langBad=L.some(o=>o.state==="M"&&!o.ok), langAbs=L.some(o=>o.state==="A");
-  const elBad=E.length>3?(best.some(o=>!o.ok)||best.length<3):E.some(o=>o.state==="M"&&!o.ok);
-  const elAbs=cr.some(o=>!o.lang&&o.state==="A");
+  const langBad=noBest?rows.some(o=>o.state==="M"&&!o.ok):L.some(o=>o.state==="M"&&!o.ok), langAbs=noBest?false:L.some(o=>o.state==="A");
+  const elBad=noBest?false:(E.length>3?(best.some(o=>!o.ok)||best.length<3):E.some(o=>o.state==="M"&&!o.ok));
+  const elAbs=noBest?rows.some(o=>o.state==="A"):cr.some(o=>!o.lang&&o.state==="A");
   const overall=anyP?"AWAITED":(langBad||elBad)?"FAIL":(langAbs||elAbs)?"ABSENT":"PASS";
   return {rows,t5,fm5,pct:fm5?t5/fm5*100:0,overall,anyP,counted:anyP?null:cs,need:anyP?[]:cr.filter(o=>o.state==="A"||(o.state==="M"&&!o.ok)).map(o=>o.c)};
 }
@@ -3441,14 +3461,14 @@ function xbSheet(r,mode,showRank){
   const bsd=String(fb(k=>k.includes("siksha")||k==="bsid"||k==="bsportalid")||"").replace(/\D/g,""), bs=bsd?bsd.padStart(14,"0"):"";
   const father=String(fb(k=>k.includes("father")||k.includes("guardian"))||"").trim();
   const summary=[], AW='<span class="ms-r-aw">Awaited</span>';
-  summary.push(["Grand Total (Best of Five)",b.anyP?AW:"<b>"+b.t5+"</b> out of <b>"+b.fm5+"</b>"]);
+  summary.push([comb||mode==="SEM2"?"Grand Total (Best of Five)":"Total Marks (Semester I)",b.anyP?AW:"<b>"+b.t5+"</b> out of <b>"+b.fm5+"</b>"]);
   summary.push(["Percentage",b.anyP?AW:"<b>"+(b.fm5?b.pct.toFixed(2):"0.00")+" %</b>"]);
   if(showRank&&!b.anyP&&r.mSecRank>0) summary.push(["Rank in Section "+r.mSec+(XM_NAME[r.mSec]?" ("+XM_NAME[r.mSec].charAt(0)+XM_NAME[r.mSec].slice(1).toLowerCase()+")":""),"<b>"+r.mSecRank+"</b> out of <b>"+r.mSecCount+"</b> <span style=\"font-size:11px;color:#555\">(section-wise merit)</span>"]);
   const ov=b.overall;
   summary.push(["Result",'<span class="ms-res">'+(ov==="AWAITED"?AW:ov==="PASS"?'<span class="ms-r-pass">PASSED</span>':ov==="ABSENT"?'<span class="ms-r-fail">ABSENT</span>':'<span class="ms-r-fail">NOT PASSED</span>')+"</span>"]);
   const names=l=>l.map(c=>XI_NAMES[c]||c).join(", "), notes=[];
-  notes.push("Result follows the WBCHSE Class XI Semester System: Best of Five — two languages and best three electives; a 6th subject is optional and is not counted.");
-  notes.push(comb?"Minimum 30% is required separately in Semester I theory, Semester II theory and Practical/Project of each of the five counted subjects.":"Minimum 30% of the Semester I theory marks is required in each of the five counted subjects.");
+  notes.push(comb?"Result follows the WBCHSE Class XI Semester System: Best of Five — two languages and best three electives; a 6th subject is optional and is not counted.":"Semester I: total is the sum of marks in all subjects; Best of Five applies only to the final (Full) result after Semester II.");
+  notes.push(comb?"Minimum 30% is required separately in Semester I theory, Semester II theory and Practical/Project of each of the five counted subjects.":"Minimum 30% of the Semester I theory marks is required in each subject.");
   if(items.some(o=>o.x&&o.x.sup)) notes.push("S — marks obtained in the Semester I Supplementary Examination (replaces the earlier Semester I mark).");
   if(mode==="SEM1"&&b.need.length) notes.push("Not yet cleared: "+names(b.need)+". You may appear in the Semester I Supplementary Examination held along with Semester II.");
   if(mode==="SEM1S"&&b.need.length) notes.push("Still not cleared after Supplementary: "+names(b.need)+".");
@@ -5192,13 +5212,14 @@ window.MP={getStudents:()=>students,bulkGenerate,bulkPreview,bulkPrintAll,loadDa
       if(wantOverall){
         const L=rowsD.filter(o=>o.lang), E=rowsD.filter(o=>!o.lang);
         const best=E.filter(o=>o.state==='M').sort((p,q2)=>((q2.ok?1:0)-(p.ok?1:0))||(q2.t-p.t)).slice(0,3);
-        const cs=new Set(L.concat(E.length>3?best:E).map(o=>o.c));
+        const noBest=(mode!=='COMB'); /* Semester I (+Supp): no Best of Five, plain total like Sem-III; Best of Five only in the Full result */
+        const cs=new Set(noBest?rowsD.map(o=>o.c):L.concat(E.length>3?best:E).map(o=>o.c));
         if(!anyP) counted=cs;
         const cr=rowsD.filter(o=>cs.has(o.c));
         t5=cr.filter(o=>o.state==='M').reduce((s,o)=>s+o.t,0); fm5=cr.reduce((s,o)=>s+o.fm,0);
-        const langBad=L.some(o=>o.state==='M'&&!o.ok), langAbs=L.some(o=>o.state==='A');
-        const elBad=E.length>3?best.filter(o=>!o.ok).length>0||best.length<3:E.some(o=>o.state==='M'&&!o.ok);
-        const elAbs=cr.some(o=>!o.lang&&o.state==='A');
+        const langBad=noBest?rowsD.some(o=>o.state==='M'&&!o.ok):L.some(o=>o.state==='M'&&!o.ok), langAbs=noBest?false:L.some(o=>o.state==='A');
+        const elBad=noBest?false:(E.length>3?best.filter(o=>!o.ok).length>0||best.length<3:E.some(o=>o.state==='M'&&!o.ok));
+        const elAbs=noBest?rowsD.some(o=>o.state==='A'):cr.some(o=>!o.lang&&o.state==='A');
         if(anyP) overall='AWAITED';
         else if(langBad||elBad) overall='FAIL';
         else if(langAbs||elAbs) overall='ABSENT';
@@ -5220,15 +5241,15 @@ window.MP={getStudents:()=>students,bulkGenerate,bulkPreview,bulkPrintAll,loadDa
       const father=String(fieldBy(st,k2=>k2.includes('father')||k2.includes('guardian'))||'').trim();
       const summary=[];
       if(wantOverall){
-        summary.push(['Grand Total (Best of Five)',anyP?'<span class="ms-r-aw">Awaited</span>':'<b>'+t5+'</b> out of <b>'+fm5+'</b>']);
+        summary.push([mode==='COMB'?'Grand Total (Best of Five)':'Total Marks (Semester I)',anyP?'<span class="ms-r-aw">Awaited</span>':'<b>'+t5+'</b> out of <b>'+fm5+'</b>']);
         summary.push(['Percentage',anyP?'<span class="ms-r-aw">Awaited</span>':'<b>'+(fm5?(t5/fm5*100).toFixed(2):'0.00')+' %</b>']);
         if(!anyP){ const rkm=(ranksAll[mode]||{}).map, e=rkm&&rkm[k]; if(e){ const SN={A:'Arts',B:'Science',C:'Santal'}; summary.push(['Rank in Section '+e[0]+(SN[e[0]]?' ('+SN[e[0]]+')':''),'<b>'+e[1]+'</b> out of <b>'+e[2]+'</b> <span style="font-size:11px;color:#555">(section-wise merit)</span>']); } }
         summary.push(['Result','<span class="ms-res">'+(overall==='AWAITED'?'<span class="ms-r-aw">Awaited</span>':overall==='PASS'?'<span class="ms-r-pass">PASSED</span>':overall==='ABSENT'?'<span class="ms-r-fail">ABSENT</span>':'<span class="ms-r-fail">NOT PASSED</span>')+'</span>']);
       }
       const names=l=>l.map(c=>XI_NAMES[c]||c).join(', ');
       const notes=[];
-      notes.push('Result follows the WBCHSE Class XI Semester System: Best of Five — two languages and best three electives; a 6th subject is optional and is not counted.');
-      notes.push(mode==='COMB'?'Minimum 30% is required separately in Semester I theory, Semester II theory and Practical/Project of each of the five counted subjects.':'Minimum 30% of the Semester I theory marks is required in each of the five counted subjects.');
+      notes.push(mode==='COMB'?'Result follows the WBCHSE Class XI Semester System: Best of Five — two languages and best three electives; a 6th subject is optional and is not counted.':'Semester I: total is the sum of marks in all subjects; Best of Five applies only to the final (Full) result after Semester II.');
+      notes.push(mode==='COMB'?'Minimum 30% is required separately in Semester I theory, Semester II theory and Practical/Project of each of the five counted subjects.':'Minimum 30% of the Semester I theory marks is required in each subject.');
       if(rowsD.some(o=>o.sup)) notes.push('S — marks obtained in the Semester I Supplementary Examination (replaces the earlier Semester I mark).');
       if(mode==='SEM1'&&need.length) notes.push('Not yet cleared: '+names(need)+'. You may appear in the Semester I Supplementary Examination held along with Semester II.');
       if(mode==='SEM1S'&&need.length) notes.push('Still not cleared after Supplementary: '+names(need)+'.');
