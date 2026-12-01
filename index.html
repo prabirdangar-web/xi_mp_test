@@ -5807,15 +5807,16 @@ function parseListPages(pages){
         '<ul style="margin:0;padding-left:20px;font-size:12.5px;line-height:1.55;color:#1e293b">'+sug.map(x=>'<li style="margin-bottom:3px">'+x+'</li>').join('')+'</ul></div>';
     }
     function feeHtmlX(ff,st,yr){
-      if(!ff||ff.show===false||!Array.isArray(ff.fees)||!ff.fees.length||st==='NOT_ALLOWED'||st==='AWAITED') return '';
-      const total=ff.fees.reduce((a,x)=>a+(Number(x.a)||0),0);
+      if(!ff||ff.show===false||st==='NOT_ALLOWED') return '';
+      const fees=Array.isArray(ff.fees)?ff.fees:[], hasFee=fees.length>0;
+      if(!hasFee&&!ff.dates&&!ff.resDate) return '';
+      const total=fees.reduce((a,x)=>a+(Number(x.a)||0),0);
       const row=(l,v,big)=>'<tr><td style="padding:8px 10px;width:34%;background:#ffedd5;color:#7c2d12;font-weight:700;border:1px solid #fdba74;font-size:13px">'+l+'</td><td style="padding:8px 10px;background:#fff7ed;border:1px solid #fdba74;font-weight:700;color:'+(big?'#b91c1c':'#431407')+';font-size:'+(big?'20px':'13px')+'">'+v+'</td></tr>';
       return '<div style="margin-top:14px;border:2px solid #ea580c;border-radius:12px;overflow:hidden;background:#fff7ed;page-break-inside:avoid">'+
         '<div style="background:linear-gradient(90deg,#9a3412,#ea580c);color:#fff;padding:11px 14px;font-weight:800;font-size:16px">MP (SE) '+esc(yr)+' Form Fill-up (Madhyamik Pariksha)</div>'+
         '<table style="width:100%;border-collapse:collapse">'+
-        row('Form fill-up date',esc(ff.dates||'—'))+row('Last date',esc(ff.lastDate||'—'))+
-        row('Fee break-up (Rs.)',ff.fees.map(x=>esc(x.h)+' '+(Number(x.a)||0)).join(', '))+
-        row('Total fee','Rs. '+total,true)+'</table>'+
+        (ff.resDate?row('MP Test result publication',esc(ff.resDate)):'')+row('Form fill-up date',esc(ff.dates||'—'))+row('Last date',esc(ff.lastDate||'—'))+
+        (hasFee&&st!=='AWAITED'?row('Fee break-up (Rs.)',fees.map(x=>esc(x.h)+' '+(Number(x.a)||0)).join(', '))+row('Total fee','Rs. '+total,true):row('Fee','Will be notified by the school office'))+'</table>'+
         '<div style="padding:9px 12px;font-size:12px;color:#57534e">'+esc(ff.note||'The fee is to be deposited at the school office on the form fill-up date.')+(st==='CONSIDER'?' <b>Form fill-up is possible only if the school permits you to appear.</b>':'')+'</div></div>';
     }
     const show=v=>v===undefined?'<span style="color:#94a3b8">Awaited</span>':(v==='AB'?'<b style="color:#b91c1c">AB</b>':v);
@@ -6456,6 +6457,7 @@ function parseListPages(pages){
      '<div class="field"><label>Madhyamik (MP SE) Year</label><input id="ffYear" value="2027" style="width:90px"></div>'+
      '<div class="field" style="flex:1;min-width:260px"><label>Form fill-up date(s)</label><input id="ffDates" placeholder="e.g. 04-12-2026, 07-12-2026, 09-12-2026"></div>'+
      '<div class="field"><label>Last date</label><input id="ffLast" placeholder="e.g. 10-12-2026" style="width:150px"></div>'+
+      '<div class="field"><label>MP Test result publication date</label><input id="ffRes" placeholder="e.g. 12-12-2026" style="width:170px"></div>'+
    '</div>'+
    '<div style="margin:10px 0 4px;font-weight:700">Fee break-up (Rs.)</div>'+
    '<div class="tablewrap"><table><thead><tr><th>Fee head</th><th style="width:140px">Amount (Rs.)</th><th style="width:60px"></th></tr></thead><tbody id="ffFeeBody"></tbody>'+
@@ -6487,11 +6489,11 @@ function parseListPages(pages){
   async function load(){
     try{
       const s=await ref().get(), f=(s.exists&&s.data().formfill)||{};
-      $('ffYear').value=f.year||'2027'; $('ffDates').value=f.dates||''; $('ffLast').value=f.lastDate||''; $('ffNote').value=f.note||'';
+      $('ffYear').value=f.year||'2027'; $('ffDates').value=f.dates||(f.updatedAt?'':'14-12-2026, 15-12-2026'); $('ffLast').value=f.lastDate||(f.updatedAt?'':'15-12-2026'); $('ffRes').value=f.resDate||(f.updatedAt?'':'12-12-2026'); $('ffNote').value=f.note||'';
       $('ffNA').value=Number(f.notAllowedFrom)||0; $('ffShow').checked=f.show!==false;
       $('ffMsgA').value=f.msgA||''; $('ffMsgC').value=f.msgC||''; $('ffMsgN').value=f.msgN||'';
       $('ffFeeBody').innerHTML=''; (Array.isArray(f.fees)&&f.fees.length?f.fees:[{h:'',a:''}]).forEach(x=>addRow(x.h,x.a)); total(); loaded=true;
-      $('ffMsg').textContent=f.updatedAt?'Last saved: '+new Date(f.updatedAt).toLocaleString('en-GB'):'Not saved yet — students will see no fee card until you save.';
+      $('ffMsg').textContent=f.updatedAt?'Last saved: '+new Date(f.updatedAt).toLocaleString('en-GB'):'Not saved yet — students will see no card until you save (dates 14 & 15-12-2026 and result 12-12-2026 are pre-filled from the notice; enter the fee amounts, then Save).';
     }catch(e){ $('ffMsg').textContent='Could not load: '+e.message; }
   }
   $('ffReload').onclick=load;
@@ -6500,7 +6502,7 @@ function parseListPages(pages){
     const fees=[]; d.querySelectorAll('#ffFeeBody tr').forEach(tr=>{ const h=tr.querySelector('.ff-h').value.trim(), a=Number(tr.querySelector('.ff-a').value)||0; if(h||a) fees.push({h:h||'Fee',a}); });
     const year=$('ffYear').value.trim();
     if(!/^\d{4}$/.test(year)){ alert('Enter a valid 4-digit Madhyamik year, e.g. 2027.'); return; }
-    const f={year,dates:$('ffDates').value.trim(),lastDate:$('ffLast').value.trim(),fees,total:fees.reduce((a,x)=>a+x.a,0),note:$('ffNote').value.trim(),
+    const f={year,dates:$('ffDates').value.trim(),lastDate:$('ffLast').value.trim(),resDate:$('ffRes').value.trim(),fees,total:fees.reduce((a,x)=>a+x.a,0),note:$('ffNote').value.trim(),
       notAllowedFrom:Math.max(0,Number($('ffNA').value)||0),show:$('ffShow').checked,msgA:$('ffMsgA').value.trim(),msgC:$('ffMsgC').value.trim(),msgN:$('ffMsgN').value.trim(),
       updatedAt:Date.now(),updatedBy:(typeof currentUser!=='undefined'&&currentUser&&currentUser.email)||''};
     try{ await ref().set({formfill:f},{merge:true}); $('ffMsg').textContent='Saved ✔ '+new Date().toLocaleTimeString('en-GB'); }
