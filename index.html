@@ -1255,7 +1255,7 @@ body.viewer-mode .nav button:not([data-keep]){display:none!important}
       <div class="field"><label>Fee per candidate — Repeater (Rs.)</label><input id="py_feeREP" type="number" min="0" style="width:120px"></div>
       <button class="btn success" id="py_feeSave" type="button">💾 Save Fees</button>
     </div>
-    <div class="rv-note">Enter the Board + Centre + misc. amount for each category. A candidate's own "Fee override" (Add / Edit form) takes priority.</div>
+    <div class="rv-note">Enter the Board + Centre + misc. amount for each category (Board enrolment as per WBBSE Memo 204/Sec/23: Processing Rs. 35 per candidate; Compartmental Rs. 70 per subject; Late fee Rs. 100). A candidate's own "Fee override" (Add / Edit form) takes priority.</div>
   </div>
   <div class="panel" id="py_form" style="display:none">
     <input type="hidden" id="py_id">
@@ -6515,9 +6515,22 @@ function parseListPages(pages){
      '<div class="field"><label>Last date</label><input id="ffLast" placeholder="e.g. 10-12-2026" style="width:150px"></div>'+
       '<div class="field"><label>MP Test result publication date</label><input id="ffRes" placeholder="e.g. 12-12-2026" style="width:170px"></div>'+
    '</div>'+
-   '<div style="margin:10px 0 4px;font-weight:700">Fee break-up (Rs.)</div>'+
+   '<div style="margin:10px 0 4px;font-weight:700">Board fee — MP (SE) Enrolment <span style="font-weight:400;font-size:12px;color:#475569">(fixed as per WBBSE Notification Memo No. 204/Sec/23 dt. 30.06.2023, effective 20-07-2023)</span></div>'+
+   '<div class="tablewrap"><table><thead><tr><th>Board fee head</th><th style="width:140px">Amount (Rs.)</th><th style="width:230px">Applied</th></tr></thead><tbody>'+
+   '<tr><td>Enrolment — Processing / Stationery Charges (per candidate)</td><td><b>35</b></td><td>Always (fixed)</td></tr>'+
+   '<tr><td>Enrolment — Late Fees (per candidate)</td><td><b>100</b></td><td><label style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" id="ffLate"> Add (only if enrolling late)</label></td></tr>'+
+   '</tbody></table></div>'+
+   '<details style="margin:6px 0"><summary style="cursor:pointer;font-size:12px;font-weight:700">Other Board fees in the same notification (reference — not added automatically)</summary>'+
+     '<div class="tablewrap"><table><thead><tr><th>Head</th><th style="width:230px">Revised fee (Rs.)</th></tr></thead><tbody>'+
+     '<tr><td>Change of Centre</td><td>150 per candidate</td></tr>'+
+     '<tr><td>Post Publication Scrutiny</td><td>80 per subject per candidate</td></tr>'+
+     '<tr><td>Post Publication Review</td><td>100 per subject per candidate</td></tr>'+
+     '<tr><td>Enrolment for Compartmental candidates</td><td>70 per subject per candidate (+ Processing 35, Late 100)</td></tr>'+
+     '</tbody></table></div></details>'+
+   '<div style="margin:10px 0 4px;font-weight:700">School fees — as fixed by the school (editable)</div>'+
    '<div class="tablewrap"><table><thead><tr><th>Fee head</th><th style="width:140px">Amount (Rs.)</th><th style="width:60px"></th></tr></thead><tbody id="ffFeeBody"></tbody>'+
-   '<tfoot><tr><td style="text-align:right"><b>Total fee</b></td><td><b id="ffTotal">0</b></td><td></td></tr></tfoot></table></div>'+
+   '<tfoot><tr><td style="text-align:right"><b>School fees subtotal</b></td><td><b id="ffTotal">0</b></td><td></td></tr>'+
+   '<tr><td style="text-align:right"><b>TOTAL FEE (Board + School)</b></td><td><b id="ffGrand">0</b></td><td></td></tr></tfoot></table></div>'+
    '<button class="btn light" id="ffAddRow" style="margin:6px 0">➕ Add fee head</button>'+
    '<div class="toolbar" style="margin-top:8px">'+
      '<div class="field" style="flex:1;min-width:260px"><label>Note under the fee card (optional)</label><input id="ffNote" placeholder="The fee is to be deposited at the school office on the form fill-up date."></div>'+
@@ -6535,11 +6548,14 @@ function parseListPages(pages){
   const ref=()=>db.collection('mpStudents').doc('mpConfig');
   function addRow(h,a){
     const tr=document.createElement('tr');
-    tr.innerHTML='<td><input class="ff-h" style="width:100%" placeholder="e.g. Enrolment" value="'+esc(h||'')+'"></td><td><input class="ff-a" type="number" min="0" style="width:100%" value="'+(a===undefined||a===''?'':esc(a))+'"></td><td><button class="btn danger ff-d" type="button">🗑</button></td>';
+    tr.innerHTML='<td><input class="ff-h" style="width:100%" placeholder="e.g. Centre fee / Form fill-up charge" value="'+esc(h||'')+'"></td><td><input class="ff-a" type="number" min="0" style="width:100%" value="'+(a===undefined||a===''?'':esc(a))+'"></td><td><button class="btn danger ff-d" type="button">🗑</button></td>';
     tr.querySelector('.ff-a').oninput=total; tr.querySelector('.ff-d').onclick=()=>{ tr.remove(); total(); };
     $('ffFeeBody').appendChild(tr);
   }
-  function total(){ let t=0; d.querySelectorAll('.ff-a').forEach(i=>t+=Number(i.value)||0); $('ffTotal').textContent=t; }
+  const BOARD_ENR=35, BOARD_LATE=100; // WBBSE Memo 204/Sec/23 (30.06.2023): Enrolment processing/stationery Rs.35, late fee Rs.100
+  const boardRows=()=>{ const r=[{h:'Board Enrolment — Processing/Stationery Charges',a:BOARD_ENR}]; if($('ffLate')&&$('ffLate').checked) r.push({h:'Board Enrolment — Late Fees',a:BOARD_LATE}); return r; };
+  function total(){ let t=0; d.querySelectorAll('.ff-a').forEach(i=>t+=Number(i.value)||0); $('ffTotal').textContent=t; $('ffGrand').textContent=t+boardRows().reduce((a,x)=>a+x.a,0); }
+  $('ffLate').onchange=total;
   $('ffAddRow').onclick=()=>addRow('','');
   let loaded=false;
   async function load(){
@@ -6548,17 +6564,20 @@ function parseListPages(pages){
       $('ffYear').value=f.year||'2027'; $('ffDates').value=f.dates||(f.updatedAt?'':'14-12-2026, 15-12-2026'); $('ffLast').value=f.lastDate||(f.updatedAt?'':'15-12-2026'); $('ffRes').value=f.resDate||(f.updatedAt?'':'12-12-2026'); $('ffNote').value=f.note||'';
       $('ffNA').value=Number(f.notAllowedFrom)||0; $('ffShow').checked=f.show!==false;
       $('ffMsgA').value=f.msgA||''; $('ffMsgC').value=f.msgC||''; $('ffMsgN').value=f.msgN||'';
-      $('ffFeeBody').innerHTML=''; (Array.isArray(f.fees)&&f.fees.length?f.fees:[{h:'',a:''}]).forEach(x=>addRow(x.h,x.a)); total(); loaded=true;
+      $('ffLate').checked=!!f.boardLate;
+      const sch=Array.isArray(f.schoolFees)?f.schoolFees:(Array.isArray(f.fees)?f.fees.filter(x=>!/enrol/i.test(x.h||'')):[]);
+      $('ffFeeBody').innerHTML=''; (sch.length?sch:[{h:'',a:''}]).forEach(x=>addRow(x.h,x.a)); total(); loaded=true;
       $('ffMsg').textContent=f.updatedAt?'Last saved: '+new Date(f.updatedAt).toLocaleString('en-GB'):'Not saved yet — students will see no card until you save (dates 14 & 15-12-2026 and result 12-12-2026 are pre-filled from the notice; enter the fee amounts, then Save).';
     }catch(e){ $('ffMsg').textContent='Could not load: '+e.message; }
   }
   $('ffReload').onclick=load;
   $('ffSave').onclick=async()=>{
     if(typeof isAdmin!=='function'||!isAdmin()){ alert('Administrator permission required.'); return; }
-    const fees=[]; d.querySelectorAll('#ffFeeBody tr').forEach(tr=>{ const h=tr.querySelector('.ff-h').value.trim(), a=Number(tr.querySelector('.ff-a').value)||0; if(h||a) fees.push({h:h||'Fee',a}); });
+    const sch=[]; d.querySelectorAll('#ffFeeBody tr').forEach(tr=>{ const h=tr.querySelector('.ff-h').value.trim(), a=Number(tr.querySelector('.ff-a').value)||0; if(h||a) sch.push({h:h||'Fee',a}); });
+    const fees=boardRows().concat(sch); // Board fee (fixed) first, then school fees — every card / record reads this merged list
     const year=$('ffYear').value.trim();
     if(!/^\d{4}$/.test(year)){ alert('Enter a valid 4-digit Madhyamik year, e.g. 2027.'); return; }
-    const f={year,dates:$('ffDates').value.trim(),lastDate:$('ffLast').value.trim(),resDate:$('ffRes').value.trim(),fees,total:fees.reduce((a,x)=>a+x.a,0),note:$('ffNote').value.trim(),
+    const f={year,dates:$('ffDates').value.trim(),lastDate:$('ffLast').value.trim(),resDate:$('ffRes').value.trim(),fees,schoolFees:sch,boardLate:$('ffLate').checked,total:fees.reduce((a,x)=>a+x.a,0),note:$('ffNote').value.trim(),
       notAllowedFrom:Math.max(0,Number($('ffNA').value)||0),show:$('ffShow').checked,msgA:$('ffMsgA').value.trim(),msgC:$('ffMsgC').value.trim(),msgN:$('ffMsgN').value.trim(),
       updatedAt:Date.now(),updatedBy:(typeof currentUser!=='undefined'&&currentUser&&currentUser.email)||''};
     try{ await ref().set({formfill:f},{merge:true}); $('ffMsg').textContent='Saved ✔ '+new Date().toLocaleTimeString('en-GB'); }
