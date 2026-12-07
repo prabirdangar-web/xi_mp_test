@@ -309,6 +309,7 @@ body.viewer-mode .nav button:not([data-keep]){display:none!important}
     <button data-mpview="mp_result" onclick="MP.showView('mp_result',this)">🏆 Result</button>
     <button data-mpview="mp_tabulation" onclick="MP.showView('mp_tabulation',this)">📋 Tabulation &amp; Rank</button>
     <button data-mpview="mp_feerec" onclick="MP.showView('mp_feerec',this)">🧾 Result &amp; Form Fill-up Fee Record</button>
+    <button data-mpview="mp_prevyear" style="display:none" onclick="MP.showView('mp_prevyear',this)">🗂 Previous-Year Candidates (CC / Repeater)</button>
     <button data-mpview="mp_analysis" onclick="MP.showView('mp_analysis',this)">📊 Analysis</button>
     <button data-mpview="mp_bulk" style="display:none" onclick="MP.showView('mp_bulk',this)">🖨 Bulk Marksheets — Sec-wise (Admin)</button>
     <button data-mpview="mp_programme" style="display:none" onclick="MP.showView('mp_programme',this)">⚙️ Programme (Admin)</button>
@@ -1221,6 +1222,61 @@ body.viewer-mode .nav button:not([data-keep]){display:none!important}
     <div id="fr_box" class="lockbox">Click Generate to build the record from the locked marks.</div>
   </div>
   <div class="panel"><div id="fr_preview" style="overflow:auto;max-height:70vh"></div></div>
+</section>
+
+<section id="mp_prevyear" class="view">
+  <div class="title">Class X — Previous-Year Candidates (CC / Compartmental &amp; Repeater): Form Fill-up Fee</div>
+  <div class="subtitle">Candidates of earlier years (3N / 5N Continuing-Compartmental and 1N Detained-Repeater) who fill the MP (SE) 2027 form through the school. They are kept in a separate list, so section, roll, marks, tabulation and rank of current Class X students are not affected. Import from the fee-collection Excel, mark payments, print the office list.</div>
+  <div class="cards">
+    <div class="card"><div class="label">CC / Compartmental (3N-5N)</div><div class="value blue" id="py_nCC">0</div></div>
+    <div class="card"><div class="label">Repeater (1N)</div><div class="value blue" id="py_nREP">0</div></div>
+    <div class="card"><div class="label">Fee Collected</div><div class="value green" id="py_got">Rs. 0</div></div>
+    <div class="card"><div class="label">Fee Pending</div><div class="value" id="py_due">Rs. 0</div></div>
+  </div>
+  <div class="panel">
+    <div class="toolbar">
+      <div id="py_tabs" style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="btn light" data-t="ALL" type="button">All</button>
+        <button class="btn light" data-t="CC" type="button">CC / Comp (3N-5N)</button>
+        <button class="btn light" data-t="REP" type="button">Repeater (1N)</button>
+      </div>
+      <div class="field" style="flex:1;min-width:200px"><label>Search (Reg No / Name / Father)</label><input id="py_q"></div>
+      <div class="field" id="py_fileWrap"><label>Import from Excel (CC &amp; Comp / Repeater sheets)</label><input type="file" id="py_file" accept=".xlsx,.xls,.xlsm"></div>
+      <button class="btn" id="py_add" type="button">➕ Add Candidate</button>
+      <div class="field"><label>Paper</label><select id="py_paper"><option value="A4">A4 landscape</option><option value="A3">A3 landscape</option></select></div>
+      <button class="btn secondary" id="py_print" type="button">🖨 Print</button>
+      <button class="btn light" id="py_export" type="button">⬇ Excel</button>
+    </div>
+    <div id="py_box" class="lockbox">Loading…</div>
+  </div>
+  <div class="panel">
+    <div class="toolbar">
+      <div class="field"><label>Fee per candidate — CC / Comp (Rs.)</label><input id="py_feeCC" type="number" min="0" style="width:120px"></div>
+      <div class="field"><label>Fee per candidate — Repeater (Rs.)</label><input id="py_feeREP" type="number" min="0" style="width:120px"></div>
+      <button class="btn success" id="py_feeSave" type="button">💾 Save Fees</button>
+    </div>
+    <div class="rv-note">Enter the Board + Centre + misc. amount for each category. A candidate's own "Fee override" (Add / Edit form) takes priority.</div>
+  </div>
+  <div class="panel" id="py_form" style="display:none">
+    <input type="hidden" id="py_id">
+    <div class="toolbar">
+      <div class="field"><label>Group</label><select id="py_f_grp"><option value="CC">CC / Comp</option><option value="REP">Repeater</option></select></div>
+      <div class="field"><label>Ctg</label><select id="py_f_ctg"><option>3N</option><option>5N</option><option>1N</option></select></div>
+      <div class="field"><label>Reg. No.</label><input id="py_f_reg" style="width:130px"></div>
+      <div class="field" style="min-width:200px"><label>Student Name</label><input id="py_f_name"></div>
+      <div class="field" style="min-width:200px"><label>Father's Name</label><input id="py_f_father"></div>
+      <div class="field"><label>D.O.B</label><input id="py_f_dob" placeholder="dd-mm-yyyy" style="width:110px"></div>
+      <div class="field"><label>Subjects / Note</label><input id="py_f_subj" style="width:150px"></div>
+      <div class="field"><label>Fee override (Rs.)</label><input id="py_f_fee" type="number" min="0" style="width:100px"></div>
+      <div class="field"><label>Remarks</label><input id="py_f_remarks" style="width:150px"></div>
+      <button class="btn success" id="py_formSave" type="button">Save</button>
+      <button class="btn light" id="py_formCancel" type="button">Cancel</button>
+    </div>
+  </div>
+  <div class="panel"><div class="tablewrap"><table>
+    <thead><tr><th>SL</th><th>Ctg</th><th>Reg. No.</th><th>Student Name</th><th>Father's Name</th><th>D.O.B</th><th>Subjects</th><th>Fee (Rs.)</th><th>Status</th><th>Receipt No</th><th>Date</th><th>Remarks</th><th></th></tr></thead>
+    <tbody id="py_body"><tr><td colspan="13">Open this page after Staff/Admin sign-in.</td></tr></tbody>
+  </table></div></div>
 </section>
 
 <section id="mp_analysis" class="view">
@@ -6509,6 +6565,179 @@ function parseListPages(pages){
     catch(e){ alert('Save failed: '+e.message); }
   };
   setInterval(()=>{ const a=typeof isAdmin==='function'&&isAdmin(); if(a&&!loaded) load(); },1500);
+})();
+
+/* ===================== CLASS X: PREVIOUS-YEAR CANDIDATES (CC / Compartmental 3N-5N and Repeater 1N) -> mpStudents/prevYear2027 ===================== */
+(function(){
+  const $=id=>document.getElementById(id);
+  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  if(!$('mp_prevyear')) return;
+  const DOC=()=>db.collection('mpStudents').doc('prevYear2027');
+  const isAd=()=>typeof isAdmin==='function'&&isAdmin();
+  const canV=()=>typeof canViewAll==='function'&&canViewAll();
+  const GN={CC:'Continuing / Compartmental (3N / 5N)',REP:'Detained / Repeater (1N)'};
+  let rows=[],fees={CC:0,REP:0},loaded=false,tab='ALL',q='',timer=null,ffc={};
+  const uid=()=>'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const num=v=>{const n=Number(v);return isFinite(n)?n:0};
+  const feeOf=r=>(r.fee!==''&&r.fee!=null&&isFinite(Number(r.fee)))?Number(r.fee):num(fees[r.grp]);
+  const key=r=>String(r.reg||'').trim()||(String(r.name).trim().toUpperCase()+'|'+String(r.dob).trim());
+  const sorted=()=>rows.slice().sort((a,b)=>(a.grp===b.grp?0:a.grp==='CC'?-1:1)||String(a.reg).localeCompare(String(b.reg))||String(a.name).localeCompare(String(b.name)));
+  function visible(){
+    const t=q.trim().toLowerCase();
+    return sorted().filter(r=>(tab==='ALL'||r.grp===tab)&&(!t||[r.reg,r.name,r.father,r.ctg].some(x=>String(x||'').toLowerCase().includes(t))));
+  }
+  function msg(t,bad){const b=$('py_box');if(!b)return;b.className='lockbox'+(bad?'':' ok');b.textContent=t}
+  async function load(){
+    if(typeof isViewer==='function'&&isViewer())return;
+    try{
+      const s=await DOC().get(),d=s.exists?s.data():{};
+      rows=Array.isArray(d.rows)?d.rows:[];fees=Object.assign({CC:0,REP:0},d.fees||{});loaded=true;
+      $('py_feeCC').value=fees.CC||'';$('py_feeREP').value=fees.REP||'';
+      try{const c=await db.collection('mpStudents').doc('mpConfig').get();ffc=(c.exists&&c.data().formfill)||{}}catch(e){}
+      msg(rows.length?'✅ '+rows.length+' previous-year candidate(s) loaded.':'No previous-year candidates yet. Use "Import from Excel" (sheets “CC & Comp” and “Repeater”) or "Add Candidate".',!rows.length);
+    }catch(e){msg('Could not load: '+e.message,true)}
+    render();
+  }
+  async function save(){
+    try{
+      await DOC().set({rows,fees,updatedAt:Date.now(),updatedBy:(typeof currentUser!=='undefined'&&currentUser&&currentUser.email)||''});
+      msg('Saved ✔ '+new Date().toLocaleTimeString('en-GB')+' — '+rows.length+' candidate(s).');
+    }catch(e){msg('Save failed: '+e.message,true)}
+  }
+  function later(){clearTimeout(timer);msg('Saving…',true);timer=setTimeout(save,900)}
+  function render(){
+    const tb=$('py_body'),list=visible(),adm=isAd();
+    const cc=rows.filter(r=>r.grp==='CC'),rp=rows.filter(r=>r.grp==='REP');
+    const paid=rows.filter(r=>r.paid==='Paid'),got=paid.reduce((a,r)=>a+feeOf(r),0),due=rows.filter(r=>r.paid!=='Paid').reduce((a,r)=>a+feeOf(r),0);
+    $('py_nCC').textContent=cc.length;$('py_nREP').textContent=rp.length;$('py_got').textContent='Rs. '+got;$('py_due').textContent='Rs. '+due;
+    document.querySelectorAll('#py_tabs button').forEach(b=>b.classList.toggle('active',b.dataset.t===tab));
+    tb.innerHTML=list.length?list.map((r,i)=>{
+      const f=feeOf(r);
+      return '<tr data-id="'+r.id+'"><td>'+(i+1)+'</td><td>'+esc(r.ctg)+'</td><td>'+esc(r.reg)+'</td><td style="text-align:left"><b>'+esc(r.name)+'</b></td><td style="text-align:left">'+esc(r.father)+'</td><td>'+esc(r.dob)+'</td><td>'+esc(r.subj)+'</td>'+
+        '<td>'+f+'</td><td><select data-k="paid"><option'+(r.paid==='Paid'?'':' selected')+'>Pending</option><option'+(r.paid==='Paid'?' selected':'')+'>Paid</option></select></td>'+
+        '<td><input data-k="receipt" value="'+esc(r.receipt)+'" style="width:90px"></td><td><input data-k="date" value="'+esc(r.date)+'" placeholder="dd-mm-yyyy" style="width:100px"></td>'+
+        '<td><input data-k="remarks" value="'+esc(r.remarks)+'" style="width:130px"></td>'+
+        '<td>'+(adm?'<button class="btn light" data-a="edit" type="button">✏</button> <button class="btn danger" data-a="del" type="button">🗑</button>':'')+'</td></tr>';
+    }).join(''):'<tr><td colspan="13">No candidates to show.</td></tr>';
+  }
+  function parseSheet(ws,grp){
+    const g=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+    const hr=g.findIndex(r=>r.some(c=>/^reg\.?\s*no/i.test(String(c).trim())));
+    if(hr<0)return [];
+    const H=g[hr].map(c=>String(c).trim().toLowerCase()),ix=rx=>H.findIndex(h=>rx.test(h));
+    const c={ctg:ix(/^ctg/),reg:ix(/^reg/),name:ix(/student name|^name/),father:ix(/father/),dob:ix(/d\.?o\.?b/),subj:ix(/subject|note/),pay:ix(/payment/),rec:ix(/receipt/),rem:ix(/^remark/)};
+    const get=(r,k)=>c[k]>=0?String(r[c[k]]==null?'':r[c[k]]).trim():'';
+    const out=[];
+    for(let i=hr+1;i<g.length;i++){
+      const r=g[i],name=get(r,'name');if(!name)continue;
+      out.push({id:uid(),grp,ctg:get(r,'ctg')||(grp==='REP'?'1N':'3N'),reg:get(r,'reg'),name:name.toUpperCase(),father:get(r,'father').toUpperCase(),dob:get(r,'dob'),subj:get(r,'subj'),fee:'',paid:/paid/i.test(get(r,'pay'))?'Paid':'Pending',receipt:get(r,'rec'),date:'',remarks:get(r,'rem')});
+    }
+    return out;
+  }
+  function importXlsx(file){
+    if(!isAd())return alert('Import is restricted to Admin.');
+    const fr=new FileReader();
+    fr.onload=e=>{
+      try{
+        const wb=XLSX.read(e.target.result,{type:'array'});let add=[],seen=0;
+        wb.SheetNames.forEach(n=>{
+          const grp=/repeat|detain/i.test(n)?'REP':/\bcc\b|comp|continu|3n|5n/i.test(n)?'CC':null;
+          if(grp&&!/master|all cand/i.test(n)){const p=parseSheet(wb.Sheets[n],grp);seen+=p.length;add=add.concat(p)}
+        });
+        if(!seen)return alert('No sheet named like "CC & Comp" or "Repeater" with a "Reg. No." header row was found.');
+        const have=new Set(rows.map(key));let n=0,sk=0;
+        add.forEach(r=>{if(have.has(key(r))){sk++;return}have.add(key(r));rows.push(r);n++});
+        render();save();alert('Imported '+n+' new candidate(s); skipped '+sk+' already present (same Reg No).');
+      }catch(err){alert('Could not read the Excel file: '+err.message)}
+      $('py_file').value='';
+    };
+    fr.readAsArrayBuffer(file);
+  }
+  const FIELDS=['grp','ctg','reg','name','father','dob','subj','fee','remarks'];
+  function openForm(r){
+    $('py_form').style.display='';$('py_id').value=r?r.id:'';
+    FIELDS.forEach(k=>{$('py_f_'+k).value=r?(r[k]==null?'':r[k]):(k==='grp'?'CC':k==='ctg'?'3N':k==='subj'?'B(FL), E(SL)':'')});
+    $('py_f_name').focus();
+  }
+  function saveForm(){
+    if(!isAd())return alert('Admin only.');
+    const o={};FIELDS.forEach(k=>o[k]=$('py_f_'+k).value.trim());
+    if(!o.name)return alert('Student name is required.');
+    o.name=o.name.toUpperCase();o.father=o.father.toUpperCase();
+    const id=$('py_id').value,ex=rows.find(x=>x.id===id);
+    if(!id&&o.reg&&rows.some(x=>String(x.reg).trim()===o.reg))return alert('A candidate with this Reg No already exists.');
+    if(ex)Object.assign(ex,o);else rows.push(Object.assign({id:uid(),paid:'Pending',receipt:'',date:''},o));
+    $('py_form').style.display='none';render();save();
+  }
+  /* ---------- print / export ---------- */
+  const CSS='.pyp{font-family:Arial,Helvetica,sans-serif;color:#000}.pyp .pg{box-sizing:border-box;position:relative;overflow:hidden;background:#fff;page-break-after:always}.pyp .pg:last-child{page-break-after:auto}'+
+   '.pyp .hd{text-align:center;line-height:1.25}.pyp .s{font-size:15pt;font-weight:800}.pyp .t{font-size:10.5pt;font-weight:700;margin-top:1px}.pyp .i{font-size:8.5pt;margin:2px 0 5px}'+
+   '.pyp table{width:100%;border-collapse:collapse;table-layout:fixed}.pyp th,.pyp td{border:1px solid #222;font-size:8pt;padding:1px 3px;text-align:center;overflow:hidden;word-wrap:break-word}.pyp th{background:#e5e7eb}.pyp tbody tr{height:9.5mm}.pyp td.nm{text-align:left;font-weight:700}'+
+   '.pyp .tt{font-size:9pt;font-weight:700;margin-top:4px}.pyp .ft{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;font-size:9pt;font-weight:700;padding:0 8mm 1mm}.pyp .pn{position:absolute;right:2mm;top:0;font-size:7.5pt;color:#444}';
+  function printHtml(a3){
+    const S=window.TFHS_SCHOOL||{},sch=String(S.name||'Taldangra Fulmati High School [H.S.]').toUpperCase(),yr=String(ffc.year||'2027');
+    const info='Form fill-up date: '+esc(ffc.dates||'-')+' | Last date: '+esc(ffc.lastDate||'-');
+    const per=a3?26:15,W=[7,8,22,38,34,20,26,13,17,18,17,38];
+    const cg='<colgroup>'+W.map(w=>'<col style="width:'+(a3?w*1.4:w)+'mm">').join('')+'</colgroup>';
+    const head='<thead><tr><th>SL</th><th>Ctg</th><th>Reg. No.</th><th>Student Name</th><th>Father\'s Name</th><th>D.O.B</th><th>Subjects</th><th>Fee (Rs.)</th><th>Status</th><th>Receipt No</th><th>Date</th><th>Student Signature</th></tr></thead>';
+    const groups=(tab==='ALL'?['CC','REP']:[tab]);let pages=[];
+    groups.forEach(g=>{
+      const list=visible().filter(r=>r.grp===g);if(!list.length)return;
+      const body=list.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(r.ctg)+'</td><td>'+esc(r.reg)+'</td><td class="nm">'+esc(r.name)+'</td><td>'+esc(r.father)+'</td><td>'+esc(r.dob)+'</td><td>'+esc(r.subj)+'</td><td>'+feeOf(r)+'</td><td>'+(r.paid==='Paid'?'Paid':'')+'</td><td>'+esc(r.receipt)+'</td><td>'+esc(r.date)+'</td><td></td></tr>');
+      const pd=list.filter(r=>r.paid==='Paid'),tot=list.reduce((a,r)=>a+feeOf(r),0),got=pd.reduce((a,r)=>a+feeOf(r),0);
+      const np=Math.ceil(body.length/per);
+      for(let p=0;p<np;p++)pages.push({g,body:body.slice(p*per,(p+1)*per),last:p===np-1,np,pi:p,sum:'TOTAL: '+list.length+' candidate(s) | Fee payable Rs. '+tot+' | Collected: '+pd.length+' (Rs. '+got+') | Pending: '+(list.length-pd.length)+' (Rs. '+(tot-got)+')'});
+    });
+    if(!pages.length)return '';
+    return pages.map(p=>'<div class="pg"><div class="pn">'+esc(p.g)+' — Page '+(p.pi+1)+' of '+p.np+'</div><div class="hd"><div class="s">'+esc(sch)+'</div><div class="t">Madhyamik Pariksha (S.E.) '+esc(yr)+' — '+esc(GN[p.g])+' Candidates: Form Fill-up Fee Collection List</div><div class="i">'+info+'</div></div>'+
+      '<table>'+cg+head+'<tbody>'+p.body.join('')+'</tbody></table>'+(p.last?'<div class="tt">'+esc(p.sum)+'</div>':'')+'<div class="ft"><span>Prepared by (Office)</span><span>Headmaster</span></div></div>').join('');
+  }
+  function print(){
+    const a3=$('py_paper').value==='A3',h=printHtml(a3);if(!h)return alert('Nothing to print.');
+    const w=window.open('','_blank');if(!w)return alert('Allow pop-ups to print.');
+    w.document.write('<html><head><meta charset="utf-8"><title>Previous-Year Candidates — Form Fill-up Fee</title><style>'+CSS+'@page{size:'+(a3?'A3':'A4')+' landscape;margin:8mm}html,body{margin:0;padding:0}.pyp .pg{width:'+(a3?'404mm':'281mm')+';height:'+(a3?'281mm':'194mm')+'}</style></head><body><div class="pyp">'+h+'</div></body></html>');
+    w.document.close();setTimeout(()=>{try{w.focus();w.print()}catch(e){}},500);
+  }
+  function exportXlsx(){
+    const aoa=[['Sl','Group','Ctg','Reg. No.','Student Name',"Father's Name",'D.O.B','Subjects','Fee (Rs.)','Payment Status','Receipt No','Date','Remarks']];
+    visible().forEach((r,i)=>aoa.push([i+1,r.grp,r.ctg,r.reg,r.name,r.father,r.dob,r.subj,feeOf(r),r.paid,r.receipt,r.date,r.remarks]));
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),'Previous-Year');
+    XLSX.writeFile(wb,'MP_2027_Previous_Year_Candidates.xlsx');
+  }
+  /* ---------- wiring ---------- */
+  $('py_body').addEventListener('change',e=>{
+    const t=e.target,tr=t.closest('tr'),k=t.dataset.k;if(!tr||!k)return;
+    if(!canV())return alert('Not permitted.');
+    const r=rows.find(x=>x.id===tr.dataset.id);if(!r)return;
+    r[k]=t.value;
+    if(k==='paid'&&t.value==='Paid'&&!r.date){const d=new Date();r.date=String(d.getDate()).padStart(2,'0')+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+d.getFullYear()}
+    if(k==='paid')render();later();
+  });
+  $('py_body').addEventListener('click',e=>{
+    const b=e.target.closest('button[data-a]');if(!b)return;
+    const id=b.closest('tr').dataset.id,r=rows.find(x=>x.id===id);if(!r)return;
+    if(b.dataset.a==='edit')openForm(r);
+    else if(confirm('Delete '+r.name+' ('+r.reg+') from this list?')){rows=rows.filter(x=>x.id!==id);render();save()}
+  });
+  $('py_tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-t]');if(b){tab=b.dataset.t;render()}});
+  $('py_q').oninput=e=>{q=e.target.value;render()};
+  $('py_file').onchange=e=>{if(e.target.files[0])importXlsx(e.target.files[0])};
+  $('py_add').onclick=()=>{if(!isAd())return alert('Admin only.');openForm(null)};
+  $('py_formSave').onclick=saveForm;$('py_formCancel').onclick=()=>{$('py_form').style.display='none'};
+  $('py_print').onclick=print;$('py_export').onclick=exportXlsx;
+  $('py_feeSave').onclick=()=>{if(!isAd())return alert('Admin only.');fees={CC:num($('py_feeCC').value),REP:num($('py_feeREP').value)};render();save()};
+  const _show=window.MP.showView;
+  window.MP.showView=function(id,btn){
+    if(id==='mp_prevyear'&&!(typeof isViewer==='function'&&isViewer())&&!canV())return alert('This record is restricted to Staff/Teacher/Admin.');
+    _show(id,btn);
+    if(id==='mp_prevyear'&&(typeof isViewer!=='function'||!isViewer())){load()}
+  };
+  setInterval(()=>{
+    const b=document.querySelector('.nav button[data-mpview="mp_prevyear"]');if(b)b.style.display=canV()?'block':'none';
+    const a=isAd();['py_add','py_feeSave'].forEach(i=>{const x=$(i);if(x)x.style.display=a?'':'none'});
+    const f=$('py_fileWrap');if(f)f.style.display=a?'':'none';
+    ['py_feeCC','py_feeREP'].forEach(i=>{const x=$(i);if(x)x.disabled=!a});
+  },1500);
 })();
 </script>
 </body>
