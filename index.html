@@ -1228,7 +1228,7 @@ body.viewer-mode .nav button:not([data-keep]){display:none!important}
   <div class="title">Class X — Previous-Year Candidates (CC / Compartmental &amp; Repeater): Form Fill-up Fee</div>
   <div class="subtitle">Candidates of earlier years (3N / 5N Continuing-Compartmental and 1N Detained-Repeater) who fill the MP (SE) 2027 form through the school. They are kept in a separate list, so section, roll, marks, tabulation and rank of current Class X students are not affected. Import from the fee-collection Excel, mark payments, print the office list.</div>
   <div class="cards">
-    <div class="card"><div class="label">CC / Compartmental (3N-5N)</div><div class="value blue" id="py_nCC">0</div></div>
+    <div class="card"><div class="label">5N CC / 3N Compartmental</div><div class="value blue" id="py_nCC">0</div></div>
     <div class="card"><div class="label">Repeater (1N)</div><div class="value blue" id="py_nREP">0</div></div>
     <div class="card"><div class="label">Fee Collected</div><div class="value green" id="py_got">Rs. 0</div></div>
     <div class="card"><div class="label">Fee Pending</div><div class="value" id="py_due">Rs. 0</div></div>
@@ -1237,7 +1237,7 @@ body.viewer-mode .nav button:not([data-keep]){display:none!important}
     <div class="toolbar">
       <div id="py_tabs" style="display:flex;gap:6px;flex-wrap:wrap">
         <button class="btn light" data-t="ALL" type="button">All</button>
-        <button class="btn light" data-t="CC" type="button">CC / Comp (3N-5N)</button>
+        <button class="btn light" data-t="CC" type="button">5N CC / 3N Comp</button>
         <button class="btn light" data-t="REP" type="button">Repeater (1N)</button>
       </div>
       <div class="field" style="flex:1;min-width:200px"><label>Search (Reg No / Name / Father)</label><input id="py_q"></div>
@@ -1251,11 +1251,11 @@ body.viewer-mode .nav button:not([data-keep]){display:none!important}
   </div>
   <div class="panel">
     <div class="toolbar">
-      <div class="field"><label>Fee per candidate — CC / Comp (Rs.)</label><input id="py_feeCC" type="number" min="0" style="width:120px"></div>
-      <div class="field"><label>Fee per candidate — Repeater (Rs.)</label><input id="py_feeREP" type="number" min="0" style="width:120px"></div>
+      <div class="field"><label>Extra school fee — CC / Comp (Rs.)</label><input id="py_feeCC" type="number" min="0" style="width:120px"></div>
+      <div class="field"><label>Extra school fee — Repeater (Rs.)</label><input id="py_feeREP" type="number" min="0" style="width:120px"></div>
       <button class="btn success" id="py_feeSave" type="button">💾 Save Fees</button>
     </div>
-    <div class="rv-note">Enter the Board + Centre + misc. amount for each category (Board fee as per WBBSE DS(C)/118/26: CC Rs. 150; Compartmental Rs. 70 per subject; plus Stationary Rs. 35, Incidental Rs. 5, Late Fine Rs. 100 if applicable). A candidate's own "Fee override" (Add / Edit form) takes priority.</div>
+    <div class="rv-note">Board fee is automatic (WBBSE DS(C)/118/26): <b>5N CC</b> = 150 + Stationary 35 + Incidental 5 = <b>190</b>; <b>3N Compartmental</b> = 70 per subject (<b>maximum 2 subjects</b>) + 35 + 5 = <b>145</b> (1 subject) / <b>215</b> (2 subjects); <b>1N Repeater</b> = 190. Late Fine 100 and Incidental follow the Admin form fill-up panel. The boxes above add only an <i>extra school amount</i> (keep 0 if none). A candidate's own "Fee override" takes priority.</div>
   </div>
   <div class="panel" id="py_form" style="display:none">
     <input type="hidden" id="py_id">
@@ -1266,7 +1266,7 @@ body.viewer-mode .nav button:not([data-keep]){display:none!important}
       <div class="field" style="min-width:200px"><label>Student Name</label><input id="py_f_name"></div>
       <div class="field" style="min-width:200px"><label>Father's Name</label><input id="py_f_father"></div>
       <div class="field"><label>D.O.B</label><input id="py_f_dob" placeholder="dd-mm-yyyy" style="width:110px"></div>
-      <div class="field"><label>Subjects / Note</label><input id="py_f_subj" style="width:150px"></div>
+      <div class="field"><label>Subjects (3N: max 2)</label><input id="py_f_subj" style="width:150px"></div>
       <div class="field"><label>Fee override (Rs.)</label><input id="py_f_fee" type="number" min="0" style="width:100px"></div>
       <div class="field"><label>Remarks</label><input id="py_f_remarks" style="width:150px"></div>
       <button class="btn success" id="py_formSave" type="button">Save</button>
@@ -6594,11 +6594,16 @@ function parseListPages(pages){
   const DOC=()=>db.collection('mpStudents').doc('prevYear2027');
   const isAd=()=>typeof isAdmin==='function'&&isAdmin();
   const canV=()=>typeof canViewAll==='function'&&canViewAll();
-  const GN={CC:'Continuing / Compartmental (3N / 5N)',REP:'Detained / Repeater (1N)'};
+  const GN={CC:'Continuing (5N CC) / Compartmental (3N, max 2 subjects)',REP:'Detained / Repeater (1N)'};
   let rows=[],fees={CC:0,REP:0},loaded=false,tab='ALL',q='',timer=null,ffc={};
   const uid=()=>'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const num=v=>{const n=Number(v);return isFinite(n)?n:0};
-  const feeOf=r=>(r.fee!==''&&r.fee!=null&&isFinite(Number(r.fee)))?Number(r.fee):num(fees[r.grp]);
+  /* Board fee, WBBSE DS(C)/118/26 dt 30.11.2026: 5N = Continuing (CC) Rs.150; 3N = Compartmental Rs.70 per subject (MAX 2 subjects);
+     1N Repeater = Regular Rs.150; plus Stationary Rs.35, Incidental Rs.5 (if collected), Late Fine Rs.100 (if applicable) - flags come from the Admin form fill-up panel.
+     The two fee boxes are an EXTRA school amount added per candidate (default 0). A candidate's own Fee override wins over everything. */
+  const subjCount=r=>{const t=String(r.subj||'').trim();if(!t)return 2;const n=t.split(/[,;&+\/]|\band\b/i).map(x=>x.trim()).filter(Boolean).length;return Math.max(1,Math.min(2,n))};
+  const boardOf=r=>{const c=String(r.ctg||'').trim().toUpperCase();let b=(c==='3N')?70*subjCount(r):150;b+=35;if(ffc.boardInc!==false)b+=5;if(ffc.boardLate)b+=100;return b};
+  const feeOf=r=>(r.fee!==''&&r.fee!=null&&isFinite(Number(r.fee)))?Number(r.fee):boardOf(r)+num(fees[r.grp]);
   const key=r=>String(r.reg||'').trim()||(String(r.name).trim().toUpperCase()+'|'+String(r.dob).trim());
   const sorted=()=>rows.slice().sort((a,b)=>(a.grp===b.grp?0:a.grp==='CC'?-1:1)||String(a.reg).localeCompare(String(b.reg))||String(a.name).localeCompare(String(b.name)));
   function visible(){
