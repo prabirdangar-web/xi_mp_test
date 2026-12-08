@@ -1004,12 +1004,13 @@ body.viewer-mode .nav button:not([data-keep]){display:none!important}
   </div>
   <div class="panel rv-form">
     <div class="toolbar">
-      <div class="field"><label>B.S. Portal ID / Registration No.</label><input id="rvxBs" placeholder="B.S. ID or Reg. No." autocomplete="off" inputmode="numeric" maxlength="14"></div>
+      <div class="field"><label>B.S. Portal ID</label><input id="rvxBs" placeholder="14-digit B.S. ID" autocomplete="off" inputmode="numeric" maxlength="14"></div>
+      <div class="field"><label>Registration No.</label><input id="rvxReg" placeholder="Registration No." autocomplete="off" inputmode="numeric" maxlength="14"></div>
       <div class="field"><label>Date of Birth</label><input id="rvxDob" type="date"></div>
       <div class="field"><label>Roll No.</label><input id="rvxRoll" placeholder="Roll No." autocomplete="off" style="min-width:90px;width:100px"></div>
       <div class="field"><label>Section (optional)</label><input id="rvxSec" placeholder="e.g. A" autocomplete="off" style="min-width:80px;width:90px" maxlength="3"></div>
     </div>
-    <div class="rv-note" style="margin:0 0 10px">Fill in <b>at least any two</b> of: B.S. Portal ID, Date of Birth, Roll No. (Section is optional and only narrows the search). <b>Previous-year candidates (Continuing / Compartmental / Repeater):</b> enter your <b>Registration No.</b> and <b>Date of Birth</b>.</div>
+    <div class="rv-note" style="margin:0 0 10px">Fill in <b>at least any two</b> of: B.S. Portal ID, Registration No., Date of Birth, Roll No. (Section is optional and only narrows the search). <b>Previous-year candidates (Continuing / Compartmental / Repeater):</b> enter your <b>Registration No.</b> and <b>Date of Birth</b>.</div>
     <div class="toolbar">
       <div class="field"><label>Subject</label><select id="rvxSub"></select></div>
       <button class="btn" id="rvxGo">View Result</button>
@@ -5738,6 +5739,8 @@ function parseListPages(pages){
   /* ---- Class X helpers (same key rules as the Class X module) ---- */
   const pickX=(s,keys)=>{ const ks=Object.keys(s||{}); for(const k of keys){ const h=ks.find(x=>nk(x)===nk(k)); if(h&&String(s[h]??'').trim()!=='') return s[h]; } return ''; };
   const regX=s=>pickX(s,["B.S. Portal ID","BS Portal ID","Portal ID","Reg No","Registration No","Registration","RegNo","Registration Number"]);
+  const bsOnlyX=s=>pickX(s,["B.S. Portal ID","BS Portal ID","Portal ID","Banglar Siksha ID","BS ID","Siksha ID"]);
+  const regOnlyX=s=>pickX(s,["Reg No","Registration No","Registration","RegNo","Registration Number"]);
   const rollX=s=>pickX(s,["Roll","Roll No","Roll Number"]);
   const nameX=s=>pickX(s,["Name","Student Name","Candidate Name"]);
   const secX=s=>String(pickX(s,["Section","Sec","Section Name"])||'A').trim().toUpperCase();
@@ -5923,17 +5926,18 @@ function parseListPages(pages){
     }
     const show=v=>v===undefined?'<span style="color:#94a3b8">Awaited</span>':(v==='AB'?'<b style="color:#b91c1c">AB</b>':v);
     async function go(){
-      const q={bs:normBs($('rvxBs').value),dob:normDob($('rvxDob').value),roll:$('rvxRoll').value.trim().toUpperCase(),sec:$('rvxSec').value.trim().toUpperCase()};
+      const q={bs:normBs($('rvxBs').value),reg:normBs($('rvxReg').value),dob:normDob($('rvxDob').value),roll:$('rvxRoll').value.trim().toUpperCase(),sec:$('rvxSec').value.trim().toUpperCase()};
       if($('rvxDob').value&&!q.dob){ msg('Date of Birth is not valid.'); return; }
-      if([q.bs,q.dob,q.roll].filter(Boolean).length<2){ msg('Please fill in at least any two of: B.S. Portal ID, Date of Birth, Roll No.'); return; }
+      if([q.bs,q.reg,q.dob,q.roll].filter(Boolean).length<2){ msg('Please fill in at least any two of: B.S. Portal ID, Registration No., Date of Birth, Roll No.'); return; }
       $('rvxOut').innerHTML=''; msg('Loading…'); $('rvxGo').disabled=true;
       try{
         await ready();
-        const hits=stuX.filter(s=>(!q.bs||normBs(regX(s))===q.bs)&&(!q.dob||dobX(s)===q.dob)&&(!q.roll||String(rollX(s)).trim().toUpperCase()===q.roll)&&(!q.sec||secX(s)===q.sec));
+        const hits=stuX.filter(s=>(!q.bs||normBs(bsOnlyX(s)||regOnlyX(s))===q.bs)&&(!q.reg||normBs(regOnlyX(s)||bsOnlyX(s))===q.reg)&&(!q.dob||dobX(s)===q.dob)&&(!q.roll||String(rollX(s)).trim().toUpperCase()===q.roll)&&(!q.sec||secX(s)===q.sec));
         if(!hits.length){
           /* previous-year candidates (CC / Compartmental / Repeater) are matched by Registration No. + Date of Birth */
-          if(q.bs&&q.dob){
-            const ph=prevRows.filter(r=>normBs(r.reg)===q.bs&&normDob(r.dob)===q.dob);
+          const pq=q.reg||q.bs;
+          if(pq&&q.dob){
+            const ph=prevRows.filter(r=>normBs(r.reg)===pq&&normDob(r.dob)===q.dob);
             if(ph.length===1){ await showPrev(ph[0]); return; }
             if(ph.length>1){ msg('More than one record matches. Please contact the school.'); return; }
           }
@@ -5973,7 +5977,7 @@ function parseListPages(pages){
         const cardHtml=E?(eligHtml(E,ffX,pctX,yrX)+feeHtmlX(ffX,E.st,yrX)):'';
         const html=MS.build({
           title:'Class X — MP (SE) 2027 Selection Test',
-          who:[['Name of Candidate',String(nameX(st)||'')],['B.S. Portal ID',normBs(regX(st))],['Class / Section','X-'+secX(st)],['Roll No.',String(rollX(st)||'')],['Date of Birth',dobX(st)],['1st Language',lang==='SANT'?'Santali':'Bengali']],
+          who:[['Name of Candidate',String(nameX(st)||'')],['B.S. Portal ID',normBs(bsOnlyX(st)||regX(st))],['Registration No.',String(regOnlyX(st)||'—')],['Class / Section','X-'+secX(st)],['Roll No.',String(rollX(st)||'')],['Date of Birth',dobX(st)],['1st Language',lang==='SANT'?'Santali':'Bengali']],
           head:['Written (90)','IFE (10)','Total','F.M.'],
           rows,summary,provisional:pending>0,
           notes:['Each subject: Written 90 + IFE (Internal Formative Evaluation) 10 = Full Marks 100. Pass mark: 25 out of 100 in each subject.','AB = Absent. Only finalised (locked) marks are shown. For official results refer to the school.']
@@ -5986,7 +5990,7 @@ function parseListPages(pages){
       finally{ $('rvxGo').disabled=false; }
     }
     $('rvxGo').onclick=go;
-    ['rvxBs','rvxDob','rvxRoll','rvxSec'].forEach(id=>$(id).addEventListener('keydown',e=>{ if(e.key==='Enter') go(); }));
+    ['rvxBs','rvxReg','rvxDob','rvxRoll','rvxSec'].forEach(id=>$(id).addEventListener('keydown',e=>{ if(e.key==='Enter') go(); }));
   }
 
   /* ---- Admin dashboard front: the two result links ---- */
