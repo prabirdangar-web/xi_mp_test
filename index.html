@@ -6711,7 +6711,11 @@ function parseListPages(pages){
   const isComp=r=>String(r.ctg||'').trim().toUpperCase()==='5N'||/\d\s*subj/i.test(String(r.subj||''));
   const subjCount=r=>{const t=String(r.subj||'').trim();if(!t)return 2;const mm=/(\d)\s*subj/i.exec(t);if(mm)return Math.max(1,Math.min(2,+mm[1]));const n=t.split(/[,;&+\/]|\band\b/i).map(x=>x.trim()).filter(Boolean).length;return Math.max(1,Math.min(2,n))};
   const boardOf=r=>{const c=String(r.ctg||'').trim().toUpperCase();let b=isComp(r)?70*subjCount(r):150;b+=35;if(ffc.boardInc!==false)b+=5;if(ffc.boardLate)b+=100;return b};
-  const feeOf=r=>(r.fee!==''&&r.fee!=null&&isFinite(Number(r.fee)))?Number(r.fee):boardOf(r)+num(fees[r.grp]);
+  /* school fee heads fixed in Admin (Centre fee, Misc ...) apply to previous-year candidates too — except Saraswati Puja (regular candidates only) */
+  const schoolHeads=()=>{const a=Array.isArray(ffc.schoolFees)?ffc.schoolFees:(Array.isArray(ffc.fees)?ffc.fees.filter(x=>!/enrol|exam|stationar|stationer|incidental|late/i.test(x.h||'')):[]);return a.filter(x=>!/saraswati|puja|pujo/i.test(String(x.h||''))&&(Number(x.a)||0)>0).map(x=>({h:String(x.h||'Fee'),a:Number(x.a)||0}))};
+  const schoolOf=()=>schoolHeads().reduce((t,x)=>t+x.a,0);
+  const feeOf=r=>(r.fee!==''&&r.fee!=null&&isFinite(Number(r.fee)))?Number(r.fee):boardOf(r)+schoolOf()+num(fees[r.grp]);
+  const breakUp=g=>{const ex=num(fees[g]),sh=schoolHeads();const pt=['Board Exam Fee 150 (Compartmental: 70 per subject, max 2)','Stationary 35'];if(ffc.boardInc!==false)pt.push('Incidental 5');if(ffc.boardLate)pt.push('Late Fine 100');sh.forEach(x=>pt.push(x.h+' '+x.a));if(ex)pt.push('Other school fee '+ex);const base=150+35+(ffc.boardInc!==false?5:0)+(ffc.boardLate?100:0)+schoolOf()+ex;return 'Fee break-up (Rs.): '+pt.join(' + ')+' = Rs. '+base+' (Continuing / Repeater, all subjects). Saraswati Puja fee not charged.'};
   const key=r=>String(r.reg||'').trim()||(String(r.name).trim().toUpperCase()+'|'+String(r.dob).trim());
   const sorted=()=>rows.slice().sort((a,b)=>(a.grp===b.grp?0:a.grp==='CC'?-1:1)||String(a.reg).localeCompare(String(b.reg))||String(a.name).localeCompare(String(b.name)));
   function visible(){
@@ -6818,10 +6822,10 @@ function parseListPages(pages){
       const body=list.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(r.ctg)+'</td><td>'+esc(r.reg)+'</td><td class="nm">'+esc(r.name)+'</td><td>'+esc(r.father)+'</td><td>'+esc(r.dob)+'</td><td>'+esc(r.subj)+'</td><td>'+feeOf(r)+'</td><td>'+(r.paid==='Paid'?'Paid':'')+'</td><td>'+esc(r.receipt)+'</td><td>'+esc(r.date)+'</td><td></td></tr>');
       const pd=list.filter(r=>r.paid==='Paid'),tot=list.reduce((a,r)=>a+feeOf(r),0),got=pd.reduce((a,r)=>a+feeOf(r),0);
       const np=Math.ceil(body.length/per);
-      for(let p=0;p<np;p++)pages.push({g,body:body.slice(p*per,(p+1)*per),last:p===np-1,np,pi:p,sum:'TOTAL: '+list.length+' candidate(s) | Fee payable Rs. '+tot+' | Collected: '+pd.length+' (Rs. '+got+') | Pending: '+(list.length-pd.length)+' (Rs. '+(tot-got)+')'});
+      for(let p=0;p<np;p++)pages.push({g,body:body.slice(p*per,(p+1)*per),last:p===np-1,np,pi:p,bk:breakUp(g),sum:'TOTAL: '+list.length+' candidate(s) | Fee payable Rs. '+tot+' | Collected: '+pd.length+' (Rs. '+got+') | Pending: '+(list.length-pd.length)+' (Rs. '+(tot-got)+')'});
     });
     if(!pages.length)return '';
-    return pages.map(p=>'<div class="pg"><div class="pn">'+esc(p.g)+' — Page '+(p.pi+1)+' of '+p.np+'</div><div class="hd"><div class="s">'+esc(sch)+'</div><div class="t">Madhyamik Pariksha (S.E.) '+esc(yr)+' — '+esc(GN[p.g])+' Candidates: Form Fill-up Fee Collection List</div><div class="i">'+info+'</div></div>'+
+    return pages.map(p=>'<div class="pg"><div class="pn">'+esc(p.g)+' — Page '+(p.pi+1)+' of '+p.np+'</div><div class="hd"><div class="s">'+esc(sch)+'</div><div class="t">Madhyamik Pariksha (S.E.) '+esc(yr)+' — '+esc(GN[p.g])+' Candidates: Form Fill-up Fee Collection List</div><div class="i">'+info+'</div><div class="i" style="font-weight:700;margin-top:0">'+esc(p.bk)+'</div></div>'+
       '<table>'+cg+head+'<tbody>'+p.body.join('')+'</tbody></table>'+(p.last?'<div class="tt">'+esc(p.sum)+'</div>':'')+'<div class="ft"><span>Prepared by (Office)</span><span>Headmaster</span></div></div>').join('');
   }
   function print(){
