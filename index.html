@@ -1004,12 +1004,12 @@ body.viewer-mode .nav button:not([data-keep]){display:none!important}
   </div>
   <div class="panel rv-form">
     <div class="toolbar">
-      <div class="field"><label>B.S. Portal ID</label><input id="rvxBs" placeholder="14-digit B.S. ID" autocomplete="off" inputmode="numeric" maxlength="14"></div>
+      <div class="field"><label>B.S. Portal ID / Registration No.</label><input id="rvxBs" placeholder="B.S. ID or Reg. No." autocomplete="off" inputmode="numeric" maxlength="14"></div>
       <div class="field"><label>Date of Birth</label><input id="rvxDob" type="date"></div>
       <div class="field"><label>Roll No.</label><input id="rvxRoll" placeholder="Roll No." autocomplete="off" style="min-width:90px;width:100px"></div>
       <div class="field"><label>Section (optional)</label><input id="rvxSec" placeholder="e.g. A" autocomplete="off" style="min-width:80px;width:90px" maxlength="3"></div>
     </div>
-    <div class="rv-note" style="margin:0 0 10px">Fill in <b>at least any two</b> of: B.S. Portal ID, Date of Birth, Roll No. (Section is optional and only narrows the search).</div>
+    <div class="rv-note" style="margin:0 0 10px">Fill in <b>at least any two</b> of: B.S. Portal ID, Date of Birth, Roll No. (Section is optional and only narrows the search). <b>Previous-year candidates (Continuing / Compartmental / Repeater):</b> enter your <b>Registration No.</b> and <b>Date of Birth</b>.</div>
     <div class="toolbar">
       <div class="field"><label>Subject</label><select id="rvxSub"></select></div>
       <button class="btn" id="rvxGo">View Result</button>
@@ -5794,7 +5794,7 @@ function parseListPages(pages){
     const wanted=(P.get('sub')||'*').split(',').map(x=>x.trim().toUpperCase()).filter(Boolean), anySub=wanted.includes('*');
     const msg=(t)=>{ const m=$('rvxMsg'); m.style.display=t?'block':'none'; m.className='lockbox'; m.textContent=t||''; };
     const DEF={BNGA:'BENGALI',SANT:'SANTHALI',ENGB:'ENGLISH',HIST:'HISTORY',GEGR:'GEOGRAPHY',MATH:'MATHEMATICS',PHYS:'PHYSICAL SCIENCE',BIOS:'LIFE SCIENCE'};
-    let prog=JSON.parse(JSON.stringify(DEF)), stuX=[], loaded=false;
+    let prog=JSON.parse(JSON.stringify(DEF)), stuX=[], loaded=false, prevRows=[], prevFees={CC:0,REP:0}, prevErr='';
     const codes=()=>(anySub?Object.keys(prog):wanted).filter(c=>prog[c]);
     function fillSub(){
       const sel=$('rvxSub'), cur=sel.value, l=codes();
@@ -5807,7 +5807,8 @@ function parseListPages(pages){
       for(let i=0;i<60&&!auth.currentUser;i++) await new Promise(r=>setTimeout(r,250));
       if(!auth.currentUser) throw new Error('Could not connect. Please check your internet and try again.');
       if(loaded) return;
-      const [a,c]=await Promise.all([db.collection('mpStudents').doc('2027').get(),db.collection('mpStudents').doc('mpConfig').get().catch(()=>null)]);
+      const [a,c,pv]=await Promise.all([db.collection('mpStudents').doc('2027').get(),db.collection('mpStudents').doc('mpConfig').get().catch(()=>null),db.collection('mpStudents').doc('prevYear2027').get().catch(e=>{prevErr=e.code||e.message;return null})]);
+      if(pv&&pv.exists){ const pd=pv.data()||{}; prevRows=Array.isArray(pd.rows)?pd.rows:[]; prevFees=Object.assign({CC:0,REP:0},pd.fees||{}); }
       stuX=a.exists&&Array.isArray(a.data().students)?a.data().students:[];
       if(c&&c.exists&&c.data().programme&&Object.keys(c.data().programme).length){ const o={}; const pg=c.data().programme; Object.keys(pg).forEach(k=>o[k]=pg[k].name); prog=o; }
       loaded=true; fillSub();
@@ -5875,6 +5876,51 @@ function parseListPages(pages){
         (hasFee&&st!=='AWAITED'?row('Fee break-up (Rs.)',fees.map(x=>esc(x.h)+' '+(Number(x.a)||0)).join(', '))+row('Total fee','Rs. '+total,true):row('Fee','Will be notified by the school office'))+'</table>'+
         '<div style="padding:9px 12px;font-size:12px;color:#57534e">'+esc(ff.note||'The fee is to be deposited at the school office on the form fill-up date.')+(st==='CONSIDER'?' <b>Form fill-up is possible only if the school permits you to appear.</b>':'')+'</div></div>';
     }
+    /* ---- previous-year candidate view: form fill-up fee card + Selection Test marks if any are on record ---- */
+    const pSub=r=>{const t=String(r.subj||'').trim();if(!t)return 2;const n=t.split(/[,;&+\/]|\band\b/i).map(x=>x.trim()).filter(Boolean).length;return Math.max(1,Math.min(2,n))};
+    function pFee(r,ff){
+      const c=String(r.ctg||'').trim().toUpperCase(), L=[];
+      L.push([c==='3N'?'Board Examination Fee (Compartmental, '+pSub(r)+' subject(s) x 70)':'Board Examination Fee',c==='3N'?70*pSub(r):150]);
+      L.push(['Board Stationary Charges',35]);
+      if(ff.boardInc!==false) L.push(['Incidental Charges',5]);
+      if(ff.boardLate) L.push(['Late Fine',100]);
+      const ex=Number(prevFees[r.grp])||0; if(ex) L.push(['School Fee',ex]);
+      let tot=L.reduce((a,x)=>a+x[1],0);
+      if(r.fee!==''&&r.fee!=null&&isFinite(Number(r.fee))){ tot=Number(r.fee); return {L:[['Fee payable',tot]],tot}; }
+      return {L,tot};
+    }
+    async function showPrev(r){
+      let pubX={}, ffX={}; try{ const pc=await db.collection('mpStudents').doc('mpConfig').get(); pubX=(pc.exists&&pc.data().publish)||{}; ffX=(pc.exists&&pc.data().formfill)||{}; }catch(e){}
+      const yrX=String(ffX.year||'2027'), F=pFee(r,ffX), paid=r.paid==='Paid', MS=window.TFHS_MS;
+      const lang=/san/i.test(String(r.subj||''))?'SANT':'BNGA', k=String(r.reg||'').trim();
+      let marks='';
+      if(pubX.result){
+        const pool=codes().filter(c=>!((c==='BNGA'||c==='SANT')&&c!==lang));
+        const snaps=await Promise.all(pool.map(c=>db.collection('mpMarks').doc(c+'_MP-SE-2027').get().catch(()=>null)));
+        let found=0,grand=0,fails=0,absn=0;
+        const rows=[];
+        pool.forEach((c,i)=>{ const d=snaps[i]; if(!(d&&d.exists&&d.data().locked)) return; const x=(d.data().rows||[]).find(z=>keyX(z.student)===k); if(!x) return; found++;
+          if(x.absent){ absn++; rows.push({name:prog[c],code:c,cells:[MS.cell('AB'),MS.cell('AB'),'&mdash;',100],res:'ABSENT'}); return; }
+          const w=Number(x.written)||0, f=Number(x.ife)||0, t=w+f, ps=t>=25; grand+=t; if(!ps) fails++; rows.push({name:prog[c],code:c,cells:[w,f,'<b>'+t+'</b>',100],res:ps?'PASS':'FAIL'}); });
+        if(found){
+          const summary=[['Grand Total','<b>'+grand+'</b> out of <b>'+(found*100)+'</b>'],['Percentage','<b>'+(grand/(found*100)*100).toFixed(2)+' %</b>'],['Result','<span class="ms-res">'+(absn?'<span class="ms-r-fail">ABSENT IN '+absn+' SUBJECT(S)</span>':fails?'<span class="ms-r-fail">NOT PASSED</span>':'<span class="ms-r-pass">PASSED</span>')+'</span>']];
+          marks=MS.build({title:'Class X — MP (SE) 2027 Selection Test',who:[['Name of Candidate',String(r.name||'')],['Registration No.',String(r.reg||'')],['Category',String(r.ctg||'')+(r.grp==='REP'?' — Detained / Repeater':' — Previous-year (CC / Compartmental)')],['Date of Birth',normDob(r.dob)]],head:['Written (90)','IFE (10)','Total','F.M.'],rows,summary,provisional:false,notes:['Each subject: Written 90 + IFE 10 = Full Marks 100. Pass mark: 25 out of 100. AB = Absent. Only finalised (locked) marks are shown.']});
+        }
+      }
+      const row=(l,v,big)=>'<tr><td style="padding:8px 10px;width:34%;background:#ffedd5;color:#7c2d12;font-weight:700;border:1px solid #fdba74;font-size:13px">'+l+'</td><td style="padding:8px 10px;background:#fff7ed;border:1px solid #fdba74;font-weight:700;color:'+(big?'#b91c1c':'#431407')+';font-size:'+(big?'20px':'13px')+'">'+v+'</td></tr>';
+      const info='<div style="border:2px solid #0b4f8a;border-radius:12px;overflow:hidden;background:#eff6ff;page-break-inside:avoid"><div style="background:#0b4f8a;color:#fff;padding:11px 14px;font-weight:800;font-size:16px">Previous-year candidate — Madhyamik Pariksha '+esc(yrX)+'</div><table style="width:100%;border-collapse:collapse;font-size:13px">'+
+        [['Name of Candidate',esc(r.name)],["Father's Name",esc(r.father)],['Registration No.',esc(r.reg)],['Date of Birth',esc(normDob(r.dob))],['Category',esc(r.ctg)+(r.grp==='REP'?' — Detained / Repeater':' — Continuing / Compartmental')],['Subjects',esc(r.subj||'—')]].map(x=>'<tr><td style="padding:7px 10px;width:34%;background:#dbeafe;font-weight:700;border:1px solid #93c5fd">'+x[0]+'</td><td style="padding:7px 10px;border:1px solid #93c5fd;font-weight:600">'+x[1]+'</td></tr>').join('')+'</table></div>';
+      const card='<div style="margin-top:14px;border:2px solid #ea580c;border-radius:12px;overflow:hidden;background:#fff7ed;page-break-inside:avoid"><div style="background:linear-gradient(90deg,#9a3412,#ea580c);color:#fff;padding:11px 14px;font-weight:800;font-size:16px">MP (SE) '+esc(yrX)+' Form Fill-up (Madhyamik Pariksha)</div><table style="width:100%;border-collapse:collapse">'+
+        (ffX.dates?row('Form fill-up date',esc(ffX.dates)):'')+(ffX.lastDate?row('Last date',esc(ffX.lastDate)):'')+
+        row('Fee break-up (Rs.)',F.L.map(x=>esc(x[0])+' '+x[1]).join(', '))+row('Total fee','Rs. '+F.tot,true)+
+        row('Payment status',paid?'<span style="color:#166534">PAID</span>'+(r.receipt?' &middot; Receipt '+esc(r.receipt):'')+(r.date?' &middot; '+esc(r.date):''):'<span style="color:#b91c1c">PENDING</span> &mdash; to be deposited at the school office')+
+        '</table><div style="padding:9px 12px;font-size:12px;color:#57534e">'+esc(ffX.note||'The fee is to be deposited at the school office on the form fill-up date.')+(F.tot&&!paid&&r.remarks?' Remark: '+esc(r.remarks):'')+'</div></div>';
+      const nomarks='<div class="rv-note" style="margin-top:10px">'+(pubX.result?'No MP Selection Test marks are on record for you (you were not in this year\'s Class X test). Your form fill-up details are shown above.':'Selection Test result is not published yet. Your form fill-up details are shown above.')+'</div>';
+      const html=info+card;
+      $('rvxOut').innerHTML='<div class="panel">'+info+(marks?'<div class="ms-wrap" style="margin-top:14px">'+marks+'</div>':'')+card+(marks?'':nomarks)+'<div class="toolbar noprint" style="margin-top:12px"><button class="btn secondary" id="rvxPrint">🖨 Print</button></div></div>';
+      $('rvxPrint').onclick=()=>MS.print(info+(marks?marks:'')+card,'Class X MP '+yrX+' — '+String(r.name||''));
+      msg('');
+    }
     const show=v=>v===undefined?'<span style="color:#94a3b8">Awaited</span>':(v==='AB'?'<b style="color:#b91c1c">AB</b>':v);
     async function go(){
       const q={bs:normBs($('rvxBs').value),dob:normDob($('rvxDob').value),roll:$('rvxRoll').value.trim().toUpperCase(),sec:$('rvxSec').value.trim().toUpperCase()};
@@ -5884,7 +5930,14 @@ function parseListPages(pages){
       try{
         await ready();
         const hits=stuX.filter(s=>(!q.bs||normBs(regX(s))===q.bs)&&(!q.dob||dobX(s)===q.dob)&&(!q.roll||String(rollX(s)).trim().toUpperCase()===q.roll)&&(!q.sec||secX(s)===q.sec));
-        if(!hits.length){ msg('No matching record found. Please check the details you entered. If your Date of Birth is not on record, contact the school.'); return; }
+        if(!hits.length){
+          /* previous-year candidates (CC / Compartmental / Repeater) are matched by Registration No. + Date of Birth */
+          if(q.bs&&q.dob){
+            const ph=prevRows.filter(r=>normBs(r.reg)===q.bs&&normDob(r.dob)===q.dob);
+            if(ph.length===1){ await showPrev(ph[0]); return; }
+            if(ph.length>1){ msg('More than one record matches. Please contact the school.'); return; }
+          }
+          msg(prevErr&&!stuX.length?'Could not read the record ('+prevErr+'). Please try again later.':'No matching record found. Please check the details you entered. Previous-year (CC / Compartmental / Repeater) candidates must enter their Registration No. and Date of Birth. If your Date of Birth is not on record, contact the school.'); return; }
         if(hits.length>1){ msg('More than one student matches. Please fill in one more detail (for example Section).'); return; }
         let pubX={}, ffX={}; try{ const pc=await db.collection('mpStudents').doc('mpConfig').get(); pubX=(pc.exists&&pc.data().publish)||{}; ffX=(pc.exists&&pc.data().formfill)||{}; }catch(e){ pubX={}; ffX={}; }
         if(!pubX.result){ msg(pubX.note||'Result is not published yet. Please wait for the school\'s announcement.'); return; }
@@ -5939,7 +5992,7 @@ function parseListPages(pages){
   /* ---- Admin dashboard front: the two result links ---- */
   const base=location.origin+location.pathname;
   const LINKS=[['🎓 Class XI result link',base+'?m=result&sub=*','Class XI','রেজিস্ট্রেশন নম্বর, জন্মতারিখ, Banglar Siksha ID বা রোল নম্বর — যেকোনো অন্তত দুটি'],
-               ['🎓 Class X (MP SE 2027) result link',base+'?m=resultx&sub=*','Class X','B.S. Portal ID, জন্মতারিখ বা রোল নম্বর — যেকোনো অন্তত দুটি']];
+               ['🎓 Class X (MP SE 2027) result link',base+'?m=resultx&sub=*','Class X','B.S. Portal ID, জন্মতারিখ বা রোল নম্বর — যেকোনো অন্তত দুটি। (আগের বছরের পরীক্ষার্থী — CC / Compartmental / Repeater: Registration No. ও জন্মতারিখ)']];
   function statusUpd(){
     let xi=0,x10=0,xiN=0,xN=0;
     try{ xiN=students.length; students.forEach(s=>{ if(Object.keys(s).some(k=>['dob','dateofbirth'].includes(nk(k))&&normDob(s[k]))) xi++; }); }catch(e){}
