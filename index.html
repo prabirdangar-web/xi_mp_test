@@ -1002,7 +1002,6 @@ body.viewer-mode .nav button:not([data-keep]){display:none!important}
     <div class="rv-school">Taldangra Fulmati High School [H.S.]</div>
     <div class="rv-title">Class X — MP (SE) 2027 Selection Test — Result View &amp; Form Fill-up Guide</div>
   </div>
-  <div id="rvxInfo" class="noprint"></div>
   <div class="panel rv-form">
     <div class="toolbar">
       <div class="field"><label>B.S. Portal ID</label><input id="rvxBs" placeholder="14-digit B.S. ID" autocomplete="off" inputmode="numeric" maxlength="14"></div>
@@ -1019,6 +1018,7 @@ body.viewer-mode .nav button:not([data-keep]){display:none!important}
     <div id="rvxMsg" class="lockbox" style="display:none"></div>
   </div>
   <div id="rvxOut"></div>
+  <div id="rvxInfo" class="noprint" style="display:none;margin-top:12px"></div>
 </section>
 
 <!-- ============ CLASS X — MP (SE) 2027 SELECTION TEST ============ -->
@@ -5979,7 +5979,7 @@ function parseListPages(pages){
         '</table><div style="padding:9px 12px;font-size:12px;color:#57534e">'+esc(ffX.note||'The fee is to be deposited at the school office on the form fill-up date.')+(F.tot&&!paid&&r.remarks?' Remark: '+esc(r.remarks):'')+'</div></div>';
       const nomarks='<div class="rv-note" style="margin-top:10px">'+'Result view is available only for regular candidates. Your form fill-up fee is shown above.'+'</div>';
       const html=info+card;
-      { const ib=$('rvxInfo'); if(ib) ib.style.display='none'; }
+      { const ib=$('rvxInfo'); if(ib) ib.style.display=''; }
       $('rvxOut').innerHTML='<div class="panel">'+info+(marks?'<div class="ms-wrap" style="margin-top:14px">'+marks+'</div>':'')+card+(marks?'':nomarks)+'<div class="toolbar noprint" style="margin-top:12px"><button class="btn secondary" id="rvxPrint">🖨 Print</button></div></div>';
       $('rvxPrint').onclick=()=>MS.print(info+(marks?marks:'')+card,'Class X MP '+yrX+' — '+String(r.name||''));
       msg('');
@@ -5989,7 +5989,7 @@ function parseListPages(pages){
       const q={bs:normBs($('rvxBs').value),reg:normBs($('rvxReg').value),dob:normDob($('rvxDob').value),roll:$('rvxRoll').value.trim().toUpperCase(),sec:$('rvxSec').value.trim().toUpperCase()};
       if($('rvxDob').value&&!q.dob){ msg('Date of Birth is not valid.'); return; }
       if([q.bs,q.reg,q.dob,q.roll].filter(Boolean).length<2){ msg('Please fill in at least any two of: B.S. Portal ID, Registration No., Date of Birth, Roll No.'); return; }
-      $('rvxOut').innerHTML=''; { const ib=$('rvxInfo'); if(ib) ib.style.display=''; } msg('Loading…'); $('rvxGo').disabled=true;
+      $('rvxOut').innerHTML=''; { const ib=$('rvxInfo'); if(ib) ib.style.display='none'; } msg('Loading…'); $('rvxGo').disabled=true;
       try{
         await ready();
         const hits=stuX.filter(s=>(!q.bs||normBs(bsOnlyX(s)||regX(s))===q.bs)&&(!q.reg||normBs(regOnlyX(s))===q.reg)&&(!q.dob||dobX(s)===q.dob)&&(!q.roll||String(rollX(s)).trim().toUpperCase()===q.roll)&&(!q.sec||secX(s)===q.sec));
@@ -6043,7 +6043,7 @@ function parseListPages(pages){
           notes:['Each subject: Written 90 + IFE (Internal Formative Evaluation) 10 = Full Marks 100. Pass mark: 25 out of 100 in each subject.','AB = Absent. Only finalised (locked) marks are shown. For official results refer to the school.']
         });
         const title='Class X MP (SE) 2027 — '+String(nameX(st)||'');
-        { const ib=$('rvxInfo'); if(ib) ib.style.display='none'; }
+        { const ib=$('rvxInfo'); if(ib) ib.style.display=''; }
         $('rvxOut').innerHTML='<div class="panel"><div class="ms-wrap">'+html+'</div>'+cardHtml+(fullSel?'':'<div class="rv-note" style="margin-top:10px">Select <b>All subjects</b> to see whether you are allowed to appear in the Madhyamik Pariksha '+esc(yrX)+', with remarks and suggestions.</div>')+'<div class="toolbar noprint" style="margin-top:12px"><button class="btn secondary" id="rvxPrint">🖨 Print Marksheet</button></div></div>';
         $('rvxPrint').onclick=()=>MS.print(html+cardHtml,title);
         msg(pending?'Some subjects are still awaiting finalised marks.':'');
