@@ -5935,6 +5935,37 @@ function parseListPages(pages){
         '<div style="padding:8px 10px 0;font-weight:800;color:#7c2d12;font-size:13px">Fee break-up (Rs.)</div><div style="padding:4px 10px 10px">'+feeTblX(fees.map(x=>[x.h,Number(x.a)||0]),total,st==='AWAITED')+'</div>'+
         '<div style="padding:0 12px 10px;font-size:12px;color:#57534e">'+esc(ff.note||'The fee is to be deposited at the school office on the form fill-up date.')+(st==='CONSIDER'?' <b>Form fill-up is possible only if the school permits you to appear.</b>':'')+(st==='AWAITED'?' <b>This is the standard fee; your permission status will appear once all marks are finalised.</b>':'')+'</div></div>';
     }
+    /* ---- Madhyamik Pariksha 2027 REVISED PROGRAMME (WBBSE Notification No. EMU/C/35 dated 08/12/2026) ---- */
+    function progHtmlX(){
+      const th='padding:7px 9px;background:#dbeafe;color:#1e3a8a;border:1px solid #93c5fd;font-size:12.5px;text-align:left';
+      const td='padding:7px 9px;border:1px solid #bfdbfe;font-size:13px;background:#fff';
+      const D=[['Tuesday','2nd March, 2027','First Language <span style="color:#64748b">(প্রথম ভাষা)</span> *'],
+               ['Wednesday','3rd March, 2027','Second Language <span style="color:#64748b">(দ্বিতীয় ভাষা)</span> **'],
+               ['Friday','5th March, 2027','History <span style="color:#64748b">(ইতিহাস)</span>'],
+               ['Monday','8th March, 2027','Geography <span style="color:#64748b">(ভূগোল)</span>'],
+               ['Friday','12th March, 2027','Mathematics <span style="color:#64748b">(গণিত)</span>'],
+               ['Saturday','13th March, 2027','Physical Science <span style="color:#64748b">(ভৌতবিজ্ঞান)</span>'],
+               ['Monday','15th March, 2027','Life Science <span style="color:#64748b">(জীবনবিজ্ঞান)</span>'],
+               ['Tuesday','16th March, 2027','Optional Elective Subjects # <span style="color:#64748b">(ঐচ্ছিক বিষয়)</span>']];
+      const rows=D.map((d,i)=>'<tr><td style="'+td+'">'+d[0]+'</td><td style="'+td+';font-weight:700">'+d[1]+'</td><td style="'+td+'">'+d[2]+'</td>'+(i===0?'<td rowspan="7" style="'+td+';text-align:center;font-weight:800;color:#1e3a8a;vertical-align:middle">10.45 AM<br>to<br>2.00 PM</td>':'')+(i===7?'<td style="'+td+';text-align:center;font-weight:700">See chart below</td>':'')+'</tr>').join('');
+      const o=(a,b)=>'<tr><td style="'+td+';font-weight:700;width:38%">'+a+'</td><td style="'+td+'">'+b+'</td></tr>';
+      return '<div style="margin-top:14px;border:2px solid #1d4ed8;border-radius:12px;overflow:hidden;background:#eff6ff;page-break-inside:avoid">'+
+        '<div style="background:linear-gradient(90deg,#1e3a8a,#2563eb);color:#fff;padding:11px 14px;font-weight:800;font-size:16px">Madhyamik Pariksha (Secondary Examination) 2027 &mdash; Revised Programme<div style="font-weight:500;font-size:12px;margin-top:3px;opacity:.95">West Bengal Board of Secondary Education &middot; Notification No. EMU/C/35 dated 08/12/2026 &middot; মাধ্যমিক পরীক্ষা ২০২৭ — সংশোধিত রুটিন</div></div>'+
+        '<div style="padding:10px 12px 4px;font-size:12.5px;color:#1e293b">The examination will be held in only <b>one subject on each day</b>. <b>First 15 minutes for reading the question paper only, i.e. 10:45 am to 11:00 am.</b></div>'+
+        '<div style="padding:4px 10px 8px;overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th style="'+th+'">Day</th><th style="'+th+'">Date</th><th style="'+th+'">Subject</th><th style="'+th+';text-align:center">Time</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+        '<div style="padding:0 10px 8px;overflow-x:auto"><table style="width:100%;border-collapse:collapse"><tbody>'+
+          o('* First Languages','Bengali, English, Gujarati, Hindi, Modern Tibetan, Nepali, Odia, Gurumukhi (Punjabi), Telugu, Tamil, Urdu and Santali')+
+          o('** Second Languages','English, if any language other than English is offered as First Language. Bengali or Nepali, if English is the First Language')+
+          o('# Sewing and Needle Craft','Time 10.45 AM to 3.00 PM')+
+          o('# Music Vocal &amp; Instrumental','Time 10.45 AM to 1.00 PM. The venue, date and time of the Practical Examination will be announced later')+
+          o('# Computer Application','Time 10.45 AM to 1.30 PM. Practical Examination will be taken by individual school')+
+          o('# All Vocational Subjects as Optional','Time 10.45 AM to 12.30 PM. Practical Examination will be taken by the Sector Skill Council or individual schools')+
+          o('# Rest all Optional Elective Subjects','10.45 AM to 2.00 PM')+
+          o('# Physical Education and Social Service','Dates will be announced later')+
+          o('# Work Education','Dates will be announced later')+
+        '</tbody></table></div>'+
+        '<div style="padding:0 12px 10px;font-size:12px;color:#57534e">The Board reserves the right to change the above scheduled date/time in case of need, with due intimation to all concerned. Please also follow the Board\'s admit card and the school\'s notices.</div></div>';
+    }
     /* ---- previous-year candidate view: form fill-up fee card + Selection Test marks if any are on record ---- */
     const isCompX=r=>String(r.ctg||'').trim().toUpperCase()==='5N'||/\d\s*subj/i.test(String(r.subj||''));
     const pSub=r=>{const t=String(r.subj||'').trim();if(!t)return 2;const mm=/(\d)\s*subj/i.exec(t);if(mm)return Math.max(1,Math.min(2,+mm[1]));const n=t.split(/[,;&+\/]|\band\b/i).map(x=>x.trim()).filter(Boolean).length;return Math.max(1,Math.min(2,n))};
@@ -5978,10 +6009,11 @@ function parseListPages(pages){
         row('Payment status',paid?'<span style="color:#166534">PAID</span>'+(r.receipt?' &middot; Receipt '+esc(r.receipt):'')+(r.date?' &middot; '+esc(r.date):''):'<span style="color:#b91c1c">PENDING</span> &mdash; to be deposited at the school office')+
         '</table><div style="padding:9px 12px;font-size:12px;color:#57534e">'+esc(ffX.note||'The fee is to be deposited at the school office on the form fill-up date.')+(F.tot&&!paid&&r.remarks?' Remark: '+esc(r.remarks):'')+'</div></div>';
       const nomarks='<div class="rv-note" style="margin-top:10px">'+'Result view is available only for regular candidates. Your form fill-up fee is shown above.'+'</div>';
-      const html=info+card;
+      const progC=progHtmlX();
+      const html=info+card+progC;
       { const ib=$('rvxInfo'); if(ib) ib.style.display=''; }
-      $('rvxOut').innerHTML='<div class="panel">'+info+(marks?'<div class="ms-wrap" style="margin-top:14px">'+marks+'</div>':'')+card+(marks?'':nomarks)+'<div class="toolbar noprint" style="margin-top:12px"><button class="btn secondary" id="rvxPrint">🖨 Print</button></div></div>';
-      $('rvxPrint').onclick=()=>MS.print(info+(marks?marks:'')+card,'Class X MP '+yrX+' — '+String(r.name||''));
+      $('rvxOut').innerHTML='<div class="panel">'+info+(marks?'<div class="ms-wrap" style="margin-top:14px">'+marks+'</div>':'')+card+progC+(marks?'':nomarks)+'<div class="toolbar noprint" style="margin-top:12px"><button class="btn secondary" id="rvxPrint">🖨 Print</button></div></div>';
+      $('rvxPrint').onclick=()=>MS.print(info+(marks?marks:'')+card+progC,'Class X MP '+yrX+' — '+String(r.name||''));
       msg('');
     }
     const show=v=>v===undefined?'<span style="color:#94a3b8">Awaited</span>':(v==='AB'?'<b style="color:#b91c1c">AB</b>':v);
@@ -6034,7 +6066,7 @@ function parseListPages(pages){
         const E=fullSel?eligX(det,pending,ffX):null;
         const pctX=(done&&pending===0)?(grand/(done*100)*100).toFixed(2):'0.00';
         if(E&&ELC[E.st]) summary.push(['Permission for MP '+yrX,'<b style="color:'+ELC[E.st].c+'">'+ELC[E.st].en+'</b>']);
-        const cardHtml=E?(eligHtml(E,ffX,pctX,yrX)+feeHtmlX(ffX,E.st,yrX)):'';
+        const cardHtml=(E?(eligHtml(E,ffX,pctX,yrX)+feeHtmlX(ffX,E.st,yrX)):'')+progHtmlX();
         const html=MS.build({
           title:'Class X — MP (SE) 2027 Selection Test',
           who:[['Name of Candidate',String(nameX(st)||'')],['B.S. Portal ID',normBs(bsOnlyX(st)||regX(st))],['Registration No.',String(regOnlyX(st)||'—')],['Class / Section','X-'+secX(st)],['Roll No.',String(rollX(st)||'')],['Date of Birth',dobX(st)],['1st Language',lang==='SANT'?'Santali':'Bengali']],
