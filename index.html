@@ -1000,8 +1000,9 @@ body.viewer-mode .nav button:not([data-keep]){display:none!important}
 <section id="rvx_view" class="view">
   <div class="rv-head">
     <div class="rv-school">Taldangra Fulmati High School [H.S.]</div>
-    <div class="rv-title">Class X — MP (SE) 2027 Selection Test — Result View</div>
+    <div class="rv-title">Class X — MP (SE) 2027 Selection Test — Result View &amp; Form Fill-up Guide</div>
   </div>
+  <div id="rvxInfo" class="noprint"></div>
   <div class="panel rv-form">
     <div class="toolbar">
       <div class="field"><label>B.S. Portal ID</label><input id="rvxBs" placeholder="14-digit B.S. ID" autocomplete="off" inputmode="numeric" maxlength="14"></div>
@@ -5811,6 +5812,43 @@ function parseListPages(pages){
     }
     fillSub();
     { const f=$('rvxSub').closest('.field'); if(f) f.style.display='none'; }
+    /* ---- Guide + fee card shown as soon as the link opens (fee read live from Admin -> Form Fill-up settings) ---- */
+    const isPujaX=h=>/saraswati|puja|pujo/i.test(String(h||''));
+    const BOARDRX=/enrol|exam|stationar|stationer|incidental|late/i;
+    let ffG=null;
+    function renderInfo(){
+      const box=$('rvxInfo'); if(!box) return;
+      const f=ffG||{};
+      if(!ffG||(!f.dates&&!(Array.isArray(f.fees)&&f.fees.length))){ box.innerHTML=''; return; }
+      const yr=esc(f.year||'2027');
+      let board=Array.isArray(f.fees)?f.fees.filter(x=>BOARDRX.test(x.h||'')):[];
+      if(!board.length){ board=[{h:'Board Examination Fee (Regular)',a:150},{h:'Board Stationary Charges',a:35}]; if(f.boardInc!==false) board.push({h:'Incidental Charges',a:5}); if(f.boardLate) board.push({h:'Late Fine',a:100}); }
+      const sch=Array.isArray(f.schoolFees)?f.schoolFees:(Array.isArray(f.fees)?f.fees.filter(x=>!BOARDRX.test(x.h||'')):[]);
+      const n=x=>Number(x.a)||0, sum=a=>a.reduce((t,x)=>t+n(x),0);
+      const regTot=sum(board)+sum(sch), prevSch=sum(sch.filter(x=>!isPujaX(x.h)));
+      const td='padding:6px 10px;border:1px solid #fdba74;font-size:13px;color:#431407';
+      const rows=board.map(x=>'<tr><td style="'+td+'">'+esc(x.h)+'</td><td style="'+td+';text-align:right;width:80px;font-weight:700">'+n(x)+'</td><td style="'+td+';font-size:11px">Board fee</td></tr>').join('')+
+        sch.map(x=>'<tr><td style="'+td+'">'+esc(x.h)+'</td><td style="'+td+';text-align:right;font-weight:700">'+n(x)+'</td><td style="'+td+';font-size:11px">'+(isPujaX(x.h)?'<b style="color:#b91c1c">Regular candidates only</b>':'School fee &middot; all')+'</td></tr>').join('');
+      const showFee=f.show!==false;
+      const g=[
+        'Enter <b>any two</b> details below (B.S. Portal ID, Registration No., Date of Birth, Roll No.) and press <b>View Result</b>. <span style="color:#64748b">নিচে যেকোনো দুটি তথ্য লিখে View Result চাপুন।</span>',
+        '<b>Result &amp; permission to appear</b> are shown only to <b>regular candidates</b>: <b>ALLOWED</b> if you pass all subjects; <b>UNDER CONSIDERATION</b> if you fail / are absent in a subject — meet the Headmaster with your guardian.',
+        (showFee?'Deposit the fee shown below at the <b>school office on the form fill-up date</b>'+(f.lastDate?', not later than <b>'+esc(f.lastDate)+'</b>':'')+(f.boardLate?' (Late Fine applies after the last date)':'')+'.':'Deposit the fee at the school office on the form fill-up date.'),
+        '<b>Previous-year candidates</b> (Continuing / Compartmental / Repeater): result view is not available — enter your <b>Registration No.</b> and <b>Date of Birth</b> to see your fee. <b>Saraswati Puja fee is not charged</b> to you.'
+      ];
+      box.innerHTML='<div style="margin:0 0 12px;border:2px solid #ea580c;border-radius:12px;overflow:hidden;background:#fff7ed">'+
+        '<div style="background:linear-gradient(90deg,#9a3412,#ea580c);color:#fff;padding:11px 14px;font-weight:800;font-size:16px">MP (SE) '+yr+' Form Fill-up Guide &amp; Fee</div>'+
+        '<table style="width:100%;border-collapse:collapse">'+
+          (f.resDate?'<tr><td style="'+td+';background:#ffedd5;font-weight:700;width:34%">MP Test result publication</td><td style="'+td+';font-weight:700">'+esc(f.resDate)+'</td></tr>':'')+
+          '<tr><td style="'+td+';background:#ffedd5;font-weight:700;width:34%">Form fill-up date(s)</td><td style="'+td+';font-weight:700">'+esc(f.dates||'—')+'</td></tr>'+
+          '<tr><td style="'+td+';background:#ffedd5;font-weight:700">Last date</td><td style="'+td+';font-weight:700">'+esc(f.lastDate||'—')+'</td></tr></table>'+
+        '<div style="padding:10px 12px 4px;font-weight:800;color:#7c2d12;font-size:13px">How to proceed</div>'+
+        '<ol style="margin:0 0 6px;padding:0 14px 0 32px;font-size:12.5px;line-height:1.55;color:#1e293b">'+g.map(x=>'<li style="margin-bottom:3px">'+x+'</li>').join('')+'</ol>'+
+        (showFee?'<div style="padding:6px 12px 4px;font-weight:800;color:#7c2d12;font-size:13px">Fee (Rs.) — as fixed by the school</div><div style="padding:0 12px 8px;overflow-x:auto"><table style="width:100%;border-collapse:collapse;background:#fff7ed">'+rows+
+          '<tr><td style="'+td+';background:#ffedd5;font-weight:800">Total — Regular candidate</td><td style="'+td+';background:#ffedd5;text-align:right;font-weight:800;font-size:16px;color:#b91c1c">'+regTot+'</td><td style="'+td+';background:#ffedd5"></td></tr></table>'+
+          '<div style="font-size:12px;color:#57534e;margin-top:6px"><b>Previous-year candidates:</b> board fee as per your category (shown after you enter your details) + school fees Rs. <b>'+prevSch+'</b> (all above except Saraswati Puja).</div></div>':'')+
+        '<div style="padding:0 12px 10px;font-size:12px;color:#57534e">'+esc(f.note||'The fee is to be deposited at the school office on the form fill-up date.')+'</div></div>';
+    }
     async function ready(){
       for(let i=0;i<60&&!auth.currentUser;i++) await new Promise(r=>setTimeout(r,250));
       if(!auth.currentUser) throw new Error('Could not connect. Please check your internet and try again.');
@@ -5819,6 +5857,7 @@ function parseListPages(pages){
       if(pv&&pv.exists){ const pd=pv.data()||{}; prevRows=Array.isArray(pd.rows)?pd.rows:[]; prevFees=Object.assign({CC:0,REP:0},pd.fees||{}); }
       stuX=a.exists&&Array.isArray(a.data().students)?a.data().students:[];
       if(c&&c.exists&&c.data().programme&&Object.keys(c.data().programme).length){ const o={}; const pg=c.data().programme; Object.keys(pg).forEach(k=>o[k]=pg[k].name); prog=o; }
+      ffG=(c&&c.exists&&c.data().formfill)||null; renderInfo();
       loaded=true; fillSub();
     }
     ready().catch(e=>msg(e.message));
@@ -5894,6 +5933,8 @@ function parseListPages(pages){
       L.push(['Board Stationary Charges',35]);
       if(ff.boardInc!==false) L.push(['Incidental Charges',5]);
       if(ff.boardLate) L.push(['Late Fine',100]);
+      const sfP=Array.isArray(ff.schoolFees)?ff.schoolFees:(Array.isArray(ff.fees)?ff.fees.filter(x=>!/enrol|exam|stationar|stationer|incidental|late/i.test(x.h||'')):[]);
+      sfP.forEach(x=>{ if(!/saraswati|puja|pujo/i.test(String(x.h||''))&&(Number(x.a)||0)>0) L.push([x.h,Number(x.a)||0]); });
       const ex=Number(prevFees[r.grp])||0; if(ex) L.push(['School Fee',ex]);
       let tot=L.reduce((a,x)=>a+x[1],0);
       if(r.fee!==''&&r.fee!=null&&isFinite(Number(r.fee))){ tot=Number(r.fee); return {L:[['Fee payable',tot]],tot}; }
@@ -5904,7 +5945,7 @@ function parseListPages(pages){
       const yrX=String(ffX.year||'2027'), F=pFee(r,ffX), paid=r.paid==='Paid', MS=window.TFHS_MS;
       const lang=/san/i.test(String(r.subj||''))?'SANT':'BNGA', k=String(r.reg||'').trim();
       let marks='';
-      if(pubX.result){
+      if(false){ /* result view is for regular candidates only */
         const pool=codes().filter(c=>!((c==='BNGA'||c==='SANT')&&c!==lang));
         const snaps=await Promise.all(pool.map(c=>db.collection('mpMarks').doc(c+'_MP-SE-2027').get().catch(()=>null)));
         let found=0,grand=0,fails=0,absn=0;
@@ -5925,7 +5966,7 @@ function parseListPages(pages){
         '</table><div style="padding:8px 10px 0;font-weight:800;color:#7c2d12;font-size:13px">Fee break-up (Rs.)</div><div style="padding:4px 10px 8px">'+feeTblX(F.L,F.tot,false)+'</div><table style="width:100%;border-collapse:collapse">'+
         row('Payment status',paid?'<span style="color:#166534">PAID</span>'+(r.receipt?' &middot; Receipt '+esc(r.receipt):'')+(r.date?' &middot; '+esc(r.date):''):'<span style="color:#b91c1c">PENDING</span> &mdash; to be deposited at the school office')+
         '</table><div style="padding:9px 12px;font-size:12px;color:#57534e">'+esc(ffX.note||'The fee is to be deposited at the school office on the form fill-up date.')+(F.tot&&!paid&&r.remarks?' Remark: '+esc(r.remarks):'')+'</div></div>';
-      const nomarks='<div class="rv-note" style="margin-top:10px">'+(pubX.result?'No MP Selection Test marks are on record for you (you were not in this year\'s Class X test). Your form fill-up details are shown above.':'Selection Test result is not published yet. Your form fill-up details are shown above.')+'</div>';
+      const nomarks='<div class="rv-note" style="margin-top:10px">'+'Result view is available only for regular candidates. Your form fill-up fee is shown above.'+'</div>';
       const html=info+card;
       $('rvxOut').innerHTML='<div class="panel">'+info+(marks?'<div class="ms-wrap" style="margin-top:14px">'+marks+'</div>':'')+card+(marks?'':nomarks)+'<div class="toolbar noprint" style="margin-top:12px"><button class="btn secondary" id="rvxPrint">🖨 Print</button></div></div>';
       $('rvxPrint').onclick=()=>MS.print(info+(marks?marks:'')+card,'Class X MP '+yrX+' — '+String(r.name||''));
@@ -6003,7 +6044,7 @@ function parseListPages(pages){
   /* ---- Admin dashboard front: the two result links ---- */
   const base=location.origin+location.pathname;
   const LINKS=[['🎓 Class XI result link',base+'?m=result&sub=*','Class XI','রেজিস্ট্রেশন নম্বর, জন্মতারিখ, Banglar Siksha ID বা রোল নম্বর — যেকোনো অন্তত দুটি'],
-               ['🎓 Class X (MP SE 2027) result link',base+'?m=resultx&sub=*','Class X','B.S. Portal ID, জন্মতারিখ বা রোল নম্বর — যেকোনো অন্তত দুটি। (আগের বছরের পরীক্ষার্থী — CC / Compartmental / Repeater: Registration No. ও জন্মতারিখ)']];
+               ['🎓 Class X (MP SE 2027) result link',base+'?m=resultx&sub=*','Class X','B.S. Portal ID, জন্মতারিখ বা রোল নম্বর — যেকোনো অন্তত দুটি। (আগের বছরের পরীক্ষার্থী — CC / Compartmental / Repeater: শুধু ফি দেখতে Registration No. ও জন্মতারিখ)']];
   function statusUpd(){
     let xi=0,x10=0,xiN=0,xN=0;
     try{ xiN=students.length; students.forEach(s=>{ if(Object.keys(s).some(k=>['dob','dateofbirth'].includes(nk(k))&&normDob(s[k]))) xi++; }); }catch(e){}
