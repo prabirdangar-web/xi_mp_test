@@ -1086,7 +1086,7 @@ body.viewer-mode .nav button:not([data-keep]){display:none!important}
       <div class="field"><label>Roll from</label><input id="mp_bFrom" style="width:100px" placeholder="optional"></div>
       <div class="field"><label>Roll to</label><input id="mp_bTo" style="width:100px" placeholder="optional"></div>
       <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" id="mp_bDone" checked> Only students with complete marks</label>
-      <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" id="mp_bRank" checked> Show Rank in Section (PASS only)</label>
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" id="mp_bRank" checked> Show Section &amp; School Rank (PASS only)</label>
       <button class="btn" onclick="MP.bulkGenerate()">Generate</button>
       <button class="btn secondary" onclick="MP.bulkPrintAll()">Print All (A4 Portrait)</button>
     </div>
@@ -4407,6 +4407,10 @@ async function generateTabulation(){
   // competition ranking on grand total (ties share a rank)
   const sorted=[...tabRows].sort((a,b)=>b.total-a.total);
   sorted.forEach((r,i)=>{r.rank=(i>0&&r.total===sorted[i-1].total)?sorted[i-1].rank:i+1});
+  // SCHOOL RANK: among PASS candidates of the whole school (all sections); ties share a rank
+  tabRows.forEach(r=>{r.scRank=0;r.scCount=0});
+  const scL=tabRows.filter(r=>!r.missing&&r.result==="PASS").sort((a,b)=>b.total-a.total);
+  scL.forEach((r,i)=>{r.scRank=(i>0&&r.total===scL[i-1].total)?scL[i-1].scRank:i+1;r.scCount=scL.length});
   const secs=[...new Set(students.map(s=>String(sec(s))))].sort();
   const sel=document.getElementById("mp_tabSec"),cur=sel.value;
   sel.innerHTML='<option>ALL</option>'+secs.map(x=>`<option>${escapeHtml(x)}</option>`).join("");
@@ -4453,7 +4457,7 @@ function renderTabulation(){
   const head=document.getElementById("mp_tabHead"),body=document.getElementById("mp_tabBody");
   if(!tabRows.length){head.innerHTML="";body.innerHTML="<tr><td>Click Generate.</td></tr>";return}
   const full=document.getElementById("mp_tabDetail").value==="full";
-  const base="<th>SL</th><th>Rank</th><th>B.S. Portal ID</th><th>Sec</th><th>Roll</th><th>Name</th><th>Sex</th>";
+  const base="<th>SL</th><th>Rank</th><th>School Rank</th><th>B.S. Portal ID</th><th>Sec</th><th>Roll</th><th>Name</th><th>Sex</th>";
   const tail=(rs)=>`<th ${rs}>Grand Total</th><th ${rs}>%</th><th ${rs}>Result</th><th ${rs}>Remarks</th>`;
   if(full){
     head.innerHTML="<tr>"+base.replace(/<th>/g,'<th rowspan="2">')+tabCols.map(c=>`<th colspan="3">${escapeHtml(c.name)}</th>`).join("")+tail('rowspan="2"')+"</tr>"+
@@ -4471,7 +4475,7 @@ function renderTabulation(){
       return full?`<td>${c.w}</td><td>${c.f}</td><td${bad}>${c.t}</td>`:`<td${bad}>${c.t}</td>`;
     }).join("");
     const cls2=r.result==="PASS"?"pass":(r.result==="INCOMPLETE"?"absent":"fail");
-    return `<tr><td>${i+1}</td><td><b>${tabRk(r)}</b></td><td>${escapeHtml(reg(s))}</td><td>${escapeHtml(sec(s))}</td><td>${escapeHtml(roll(s))}</td><td>${escapeHtml(nameOf(s))}</td><td>${escapeHtml(sex(s))}</td>${cells}<td><b>${r.total}</b></td><td>${r.pct.toFixed(2)}</td><td><span class="badge ${cls2}">${r.result}</span></td><td style="font-weight:700;white-space:nowrap;color:${REMCOL[r.remark]||"#64748b"}">${r.remark==="AWAITED"?"—":r.remark}</td></tr>`;
+    return `<tr><td>${i+1}</td><td><b>${tabRk(r)}</b></td><td><b>${r.scRank>0?r.scRank:"—"}</b></td><td>${escapeHtml(reg(s))}</td><td>${escapeHtml(sec(s))}</td><td>${escapeHtml(roll(s))}</td><td>${escapeHtml(nameOf(s))}</td><td>${escapeHtml(sex(s))}</td>${cells}<td><b>${r.total}</b></td><td>${r.pct.toFixed(2)}</td><td><span class="badge ${cls2}">${r.result}</span></td><td style="font-weight:700;white-space:nowrap;color:${REMCOL[r.remark]||"#64748b"}">${r.remark==="AWAITED"?"—":r.remark}</td></tr>`;
   }).join("")||"<tr><td colspan='20'>No students match the filter.</td></tr>";
 }
 function printTabulation(){
@@ -4482,18 +4486,18 @@ function printTabulation(){
         med=(document.getElementById("mp_tabMedium")||{}).value||"ALL";
   const note=tabPending.length?`<p style="text-align:center;color:#b91c1c;font-size:11px">PROVISIONAL — pending: ${tabPending.map(c=>escapeHtml(PROGRAMME[c].name)).join(", ")}</p>`:"";
   const w=window.open("","_blank");
-  w.document.write(`<html><head><title>MP (SE) 2027 — Tabulation</title><style>@page{size:A4 landscape;margin:8mm}body{font-family:Arial;padding:8px}h2,h3{text-align:center;margin:3px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #333;padding:3px 4px;font-size:9px;text-align:center}td:nth-child(6){text-align:left;white-space:nowrap}th{background:#eee}.badge{font-weight:700}</style></head><body><h2>${escapeHtml(String(TFHS_SCHOOL.name).toUpperCase())}</h2><p style="text-align:center;font-size:10px;margin:0">${escapeHtml(schoolSubText(false))}</p><h3>MP (SE) 2027 SELECTION TEST — TABULATION SHEET (${so})</h3><p style="text-align:center;font-size:11px">Class X | Medium: ${escapeHtml(med)} | Section: ${escapeHtml(sc)} | Sex: ${escapeHtml(sx)} | Remarks: ${escapeHtml((document.getElementById("mp_tabRem")||{}).value||"ALL")} | Full Marks per subject: 100 | Pass Mark: ${PASS_MARK}</p>${note}${t.outerHTML}</body></html>`);
+  w.document.write(`<html><head><title>MP (SE) 2027 — Tabulation</title><style>@page{size:A4 landscape;margin:8mm}body{font-family:Arial;padding:8px}h2,h3{text-align:center;margin:3px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #333;padding:3px 4px;font-size:9px;text-align:center}td:nth-child(7){text-align:left;white-space:nowrap}th{background:#eee}.badge{font-weight:700}</style></head><body><h2>${escapeHtml(String(TFHS_SCHOOL.name).toUpperCase())}</h2><p style="text-align:center;font-size:10px;margin:0">${escapeHtml(schoolSubText(false))}</p><h3>MP (SE) 2027 SELECTION TEST — TABULATION SHEET (${so})</h3><p style="text-align:center;font-size:11px">Class X | Medium: ${escapeHtml(med)} | Section: ${escapeHtml(sc)} | Sex: ${escapeHtml(sx)} | Remarks: ${escapeHtml((document.getElementById("mp_tabRem")||{}).value||"ALL")} | Full Marks per subject: 100 | Pass Mark: ${PASS_MARK}</p>${note}${t.outerHTML}</body></html>`);
   w.document.close();w.print();
 }
 function exportTabulation(){
   if(!tabRows.length)return alert("Generate the tabulation sheet first.");
   const rows=tabFiltered();
-  const hdr=["SL","Rank","B.S. Portal ID","Sec","Roll","Name","Sex","Medium"];
+  const hdr=["SL","Rank","School Rank","B.S. Portal ID","Sec","Roll","Name","Sex","Medium"];
   tabCols.forEach(c=>hdr.push(c.name+" W/90",c.name+" IFE/10",c.name+" Total"));
   hdr.push("Grand Total","Full Marks","%","Result","Remarks");
   const aoa=[hdr];
   rows.forEach((r,i)=>{
-    const s=r.student,line=[i+1,tabRk(r),reg(s),sec(s),roll(s),nameOf(s),sex(s),firstLang(s)==="SANT"?"Santali":"Bengali"];
+    const s=r.student,line=[i+1,tabRk(r),r.scRank>0?r.scRank:"",reg(s),sec(s),roll(s),nameOf(s),sex(s),firstLang(s)==="SANT"?"Santali":"Bengali"];
     r.cells.forEach(c=>{if(c.state==="M")line.push(c.w,c.f,c.t);else{const x=c.state==="A"?"AB":"";line.push(x,x,x)}});
     line.push(r.total,r.fm,Number(r.pct.toFixed(2)),r.result,r.remark==="AWAITED"?"":r.remark);aoa.push(line);
   });
@@ -4651,6 +4655,7 @@ function mpbSheet(r,showRank){
   summary.push(["Grand Total",pend?AW:"<b>"+r.total+"</b> out of <b>"+r.fm+"</b>"]);
   summary.push(["Percentage",pend?AW:"<b>"+r.pct.toFixed(2)+" %</b>"]);
   if(showRank&&!pend&&r.sRank>0)summary.push(["Rank in Section "+sk+(MPB_SEC[sk]?" ("+MPB_SEC[sk]+")":""),"<b>"+r.sRank+"</b> out of <b>"+r.sCount+"</b> <span style=\"font-size:11px;color:#555\">(section-wise merit)</span>"]);
+  if(showRank&&!pend&&r.scRank>0)summary.push(["Rank in School","<b>"+r.scRank+"</b> out of <b>"+r.scCount+"</b> <span style=\"font-size:11px;color:#555\">(school-wise merit, all sections)</span>"]);
   summary.push(["Result",'<span class="ms-res">'+(pend?AW:r.result==="PASS"?'<span class="ms-r-pass">PASSED</span>':r.result==="ABSENT"?'<span class="ms-r-fail">ABSENT IN '+r.abs+' SUBJECT(S)</span>':'<span class="ms-r-fail">NOT PASSED</span>')+"</span>"]);
   const father=String(val(st,["Father's Name","Father Name","Father","Guardian","Guardian's Name"])||"").trim();
   const bsRaw=String(reg(st)||"").replace(/\D/g,"");
@@ -4661,7 +4666,7 @@ function mpbSheet(r,showRank){
     who:[["Name of Candidate",String(nameOf(st)||"")],["B.S. Portal ID",bs],["Class / Section","X-"+sk+(MPB_SEC[sk]?" ("+MPB_SEC[sk]+")":"")],["Roll No.",String(roll(st)||"")],["Sex",String(sex(st)||"")],["Date of Birth",mpbDob(st)],["Father's Name",father],["1st Language",firstLang(st)==="SANT"?"Santali":"Bengali"]],
     head:["Written (90)","IFE (10)","Total","F.M."],
     rows,summary,provisional:pend,
-    notes:["Each subject: Written 90 + IFE (Internal Formative Evaluation) 10 = Full Marks 100. Pass mark: "+PASS_MARK+" out of 100 in each subject.","Section A = Bengali-medium, Section B = Santali-medium. Rank is section-wise among PASS candidates; equal marks share the same rank.","AB = Absent. Only finalised (locked) marks are shown. For official results refer to the school."]
+    notes:["Each subject: Written 90 + IFE (Internal Formative Evaluation) 10 = Full Marks 100. Pass mark: "+PASS_MARK+" out of 100 in each subject.","Section A = Bengali-medium, Section B = Santali-medium. Section rank and School rank are among PASS candidates only; equal marks share the same rank.","AB = Absent. Only finalised (locked) marks are shown. For official results refer to the school."]
   });
 }
 async function bulkGenerate(){
@@ -6564,7 +6569,7 @@ function parseListPages(pages){
     printPro({title:'MP (SE) 2027 SELECTION TEST — TABULATION SHEET ('+so+')',
       sub:'Class X  |  Medium: '+(($('mp_tabMedium')||{}).value||'ALL')+'  |  Section: '+$('mp_tabSec').value+'  |  Sex: '+$('mp_tabSex').value+'  |  Full Marks per subject: 100 (Written 90 + IFE 10)  |  Pass Mark: 25  |  AB = Absent',
       provisional:$('mp_tabBox')&&/PROVISIONAL/.test($('mp_tabBox').textContent)?$('mp_tabBox').textContent.replace(/^⚠\s*/,''):'',
-      groups:[{thead:f.thead,rows:f.rows}],hs:false,cols:f.cols,leftCols:[6],perPage:perPage('mpRpp',f.hrows)});
+      groups:[{thead:f.thead,rows:f.rows}],hs:false,cols:f.cols,leftCols:[7],perPage:perPage('mpRpp',f.hrows)});
   };
   function tabRowsCount(){ const b=$('mp_tabBody'); return b&&b.rows.length&&b.rows[0].cells.length>3; }
 
