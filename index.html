@@ -1208,7 +1208,7 @@ body.viewer-mode .nav button:not([data-keep]){display:none!important}
 
 <section id="mp_feerec" class="view">
   <div class="title">Class X — Result Distribution, Madhyamik Form Fill-up &amp; Fee Record</div>
-  <div class="subtitle">Office record for printing / scanning: every subject shows W, IFE and Total; a large signature box for "Marksheet Received". Fee, dates and permission status come from the Programme (Admin) settings. No class-teacher signature.</div>
+  <div class="subtitle">Office record for printing / scanning: every subject shows W, IFE and Total; a large box for the student's signature at Form Fill-up. The Form Fill-up date is common, so it is printed once in the page header (not in the table). Fee and permission status come from the Programme (Admin) settings. No class-teacher signature.</div>
   <div class="panel">
     <div class="toolbar">
       <div class="field"><label>Medium</label><select id="fr_med" onchange="MP.feeRecRender()"><option value="ALL">All Mediums</option><option value="BNGA">Bengali Medium</option><option value="SANT">Santali Medium</option></select></div>
@@ -4530,21 +4530,22 @@ function frRows(){
 window.TFHS_DEFFEES=[{h:'Board Examination Fee',a:150},{h:'Board Stationary Charges',a:35},{h:'Centre Fee',a:75},{h:'Saraswati Puja Fee',a:60},{h:'Misc Fee',a:20}];
 window.effFees=function(ff){ return (ff&&Array.isArray(ff.fees)&&ff.fees.length)?ff.fees:window.TFHS_DEFFEES; };
 const FR_CSS=".frp{font-family:Arial,Helvetica,sans-serif;color:#000}"+
- ".frp .pg{width:394mm;height:276mm;box-sizing:border-box;position:relative;overflow:hidden;background:#fff;page-break-after:always;margin:0 0 10px;border:1px solid #cbd5e1}"+
+ ".frp .pg{width:394mm;height:276mm;box-sizing:border-box;position:relative;overflow:hidden;background:#fff;page-break-after:always;break-after:page;page-break-inside:avoid;margin:0 0 10px;border:1px solid #cbd5e1}"+
  ".frp .pg:last-child{page-break-after:auto}"+
  ".frp .hd{text-align:center;line-height:1.25}.frp .hd .s{font-size:15pt;font-weight:800;letter-spacing:.3px}.frp .hd .t{font-size:10.5pt;font-weight:700;margin-top:1px}.frp .hd .i{font-size:8.5pt;margin:2px 0 4px}"+
  ".frp table{width:394mm;border-collapse:collapse;table-layout:fixed}"+
- ".frp th,.frp td{border:1px solid #222;font-size:7.4pt;padding:1px 2px;text-align:center;overflow:hidden;word-wrap:break-word}"+
- ".frp th{background:#e5e7eb;font-size:7pt}.frp tbody tr{height:12mm}.frp td.nm{text-align:left;font-weight:700}.frp td.fb{font-size:6.6pt;text-align:left}"+
+ ".frp th,.frp td{border:1px solid #222;font-size:7.4pt;line-height:1.15;padding:0 2px;text-align:center;overflow:hidden;word-wrap:break-word}"+
+ ".frp th{background:#e5e7eb;font-size:7pt}.frp tbody tr{height:12mm;page-break-inside:avoid;break-inside:avoid}.frp td.nm{text-align:left;font-weight:700}.frp td.fb{font-size:6.6pt;line-height:1.2;text-align:left}"+
  ".frp td.sg,.frp th.sg{border-left:2.2px solid #000;border-right:2.2px solid #000}"+
- ".frp .ft{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;font-size:9pt;font-weight:700;padding:0 10mm 1mm}"+
+ ".frp .ft{position:absolute;left:0;right:0;bottom:2mm;display:flex;justify-content:space-between;font-size:9pt;font-weight:700;padding:0 10mm}"+
  ".frp .tt{font-size:9pt;font-weight:700;margin-top:3px}.frp .pn{position:absolute;right:2mm;top:0;font-size:7.5pt;color:#444}";
 function frHtml(){
   const ff=window.tabFFg||{},rows=frRows(),per=Math.max(8,Math.min(22,Number(frEl("fr_per").value)||17)),yr=String(ff.year||"2027");
   const fees=window.effFees(ff),feeTot=fees.reduce((a,x)=>a+(Number(x.a)||0),0);
   const S=window.TFHS_SCHOOL||{},sch=String(S.name||"Taldangra Fulmati High School [H.S.]").toUpperCase();
-  const info="Form fill-up date: "+escapeHtml(ff.dates||"-")+" | Last date: "+escapeHtml(ff.lastDate||"-")+" · Fee: "+fees.map(x=>escapeHtml(x.h)+" Rs. "+(Number(x.a)||0)).join(" + ")+" = Rs. "+feeTot+(ff.fees&&ff.fees.length?"":" (standard MP-2027 schedule — not yet saved in Programme)");
-  const W=[6,7,8,30,22,8],subjW=7,tail=[12,9,20,30,11,16,40,14,14];
+  const shortH=h=>{let t=String(h||"").replace(/\([^)]*\)/g,"").replace(/\bExamination\b/i,"Exam").replace(/\b(Board|Charges|Fee)\b/gi,"").replace(/\s+/g," ").trim();return t||String(h||"")};
+  const info="<b>Form Fill-up Date: "+escapeHtml(ff.dates||"-")+"</b> | Last date: "+escapeHtml(ff.lastDate||"-")+" · Fee: "+fees.map(x=>escapeHtml(x.h)+" Rs. "+(Number(x.a)||0)).join(" + ")+" = Rs. "+feeTot+(ff.fees&&ff.fees.length?"":" (standard MP-2027 schedule — not yet saved in Programme)");
+  const W=[6,7,8,30,22,8],subjW=7,tail=[12,9,20,36,11,22,58];
   const cols=tabCols,nS=cols.length;
   let cg="<colgroup>"+W.map(w=>"<col style='width:"+w+"mm'>").join("");
   for(let i=0;i<nS*3;i++)cg+="<col style='width:"+subjW+"mm'>";
@@ -4552,19 +4553,19 @@ function frHtml(){
   const rs="rowspan='2'";
   const head="<thead><tr><th "+rs+">SL</th><th "+rs+">Sec</th><th "+rs+">Roll</th><th "+rs+">Name</th><th "+rs+">B.S. Portal ID</th><th "+rs+">Sex</th>"+
     cols.map(c=>"<th colspan='3'>"+escapeHtml(c.code==="LANG"?"1ST LANGUAGE":c.name)+"</th>").join("")+
-    "<th "+rs+">Grand Total</th><th "+rs+">%</th><th "+rs+">Remarks</th><th "+rs+">Fee Break-up (Rs.)</th><th "+rs+">Total Fee</th><th "+rs+">Form Fill-up Date</th><th "+rs+" class='sg'>Marksheet Received (Sign)</th><th "+rs+">Date</th><th "+rs+">Receipt No</th></tr>"+
+    "<th "+rs+">Grand Total</th><th "+rs+">%</th><th "+rs+">Remarks</th><th "+rs+">Fee Break-up (Rs.)</th><th "+rs+">Total Fee</th><th "+rs+">Receipt No</th><th "+rs+" class='sg'>Signature of Student<br>(Form Fill-up)</th></tr>"+
     "<tr>"+cols.map(()=>"<th>W</th><th>IFE</th><th>Tot</th>").join("")+"</tr></thead>";
   let nA=0,nC=0,amtA=0,amtC=0,nW=0,amtW=0;
   const body=rows.map((r,i)=>{
     const x=r.student;let fee="",tot="";
-    if(r.remark==="ALLOWED"){fee=fees.map(f=>escapeHtml(f.h)+" "+(Number(f.a)||0)).join(", ");tot=String(feeTot);nA++;amtA+=feeTot}
-    else if(r.remark==="UNDER CONSIDERATION"){fee=fees.map(f=>escapeHtml(f.h)+" "+(Number(f.a)||0)).join(", ")+" <i>(only if permitted)</i>";tot="("+feeTot+")";nC++;amtC+=feeTot}
+    if(r.remark==="ALLOWED"){fee=fees.map(f=>escapeHtml(shortH(f.h))+" "+(Number(f.a)||0)).join(" + ");tot=String(feeTot);nA++;amtA+=feeTot}
+    else if(r.remark==="UNDER CONSIDERATION"){fee=fees.map(f=>escapeHtml(shortH(f.h))+" "+(Number(f.a)||0)).join(" + ")+" <i>(only if permitted)</i>";tot="("+feeTot+")";nC++;amtC+=feeTot}
     else if(r.remark==="NOT ALLOWED"){fee="NOT ALLOWED";tot="-"}
-    else{fee=fees.map(f=>escapeHtml(f.h)+" "+(Number(f.a)||0)).join(", ")+" <i>(provisional — marks awaited)</i>";tot="("+feeTot+")";nW++;amtW+=feeTot}
+    else{fee=fees.map(f=>escapeHtml(shortH(f.h))+" "+(Number(f.a)||0)).join(" + ")+" <i>(provisional — marks awaited)</i>";tot="("+feeTot+")";nW++;amtW+=feeTot}
     const sc=r.cells.map(c=>c.state==="P"?"<td>-</td><td>-</td><td>-</td>":c.state==="A"?"<td colspan='3'><b>AB</b></td>":"<td>"+c.w+"</td><td>"+c.f+"</td><td"+(c.t<PASS_MARK?" style='font-weight:700;text-decoration:underline'":" style='font-weight:700'")+">"+c.t+"</td>").join("");
     const rem=r.remark==="AWAITED"?"-":r.remark;
     return "<tr><td>"+(i+1)+"</td><td>"+escapeHtml(sec(x))+"</td><td>"+escapeHtml(roll(x))+"</td><td class='nm'>"+escapeHtml(nameOf(x))+"</td><td>"+escapeHtml(reg(x))+"</td><td>"+escapeHtml(sex(x)==="Female"?"Girl":sex(x)==="Male"?"Boy":sex(x))+"</td>"+sc+
-      "<td><b>"+(r.missing?"-":r.total+"/"+r.fm)+"</b></td><td>"+(r.missing?"-":r.pct.toFixed(2))+"</td><td style='font-weight:700;color:"+(FR_COL[r.remark]||"#000")+"'>"+rem+"</td><td class='fb'>"+fee+"</td><td><b>"+tot+"</b></td><td></td><td class='sg'></td><td></td><td></td></tr>";
+      "<td><b>"+(r.missing?"-":r.total+"/"+r.fm)+"</b></td><td>"+(r.missing?"-":r.pct.toFixed(2))+"</td><td style='font-weight:700;color:"+(FR_COL[r.remark]||"#000")+"'>"+rem+"</td><td class='fb'>"+fee+"</td><td><b>"+tot+"</b></td><td></td><td class='sg'></td></tr>";
   });
   const pages=[];
   for(let i=0;i<Math.max(body.length,1);i+=per)pages.push(body.slice(i,i+per));
@@ -4574,7 +4575,7 @@ function frHtml(){
     return "<div class='pg'><div class='pn'>Page "+(pi+1)+" of "+pages.length+"</div><div class='hd'><div class='s'>"+escapeHtml(sch)+"</div>"+
       "<div class='t'>Class X — MP (SE) "+escapeHtml(yr)+" Selection Test: Result Distribution, Madhyamik Form Fill-up &amp; Fee Record"+(filt?" ("+escapeHtml(filt)+")":"")+"</div>"+
       "<div class='i'>"+info+" · Each subject: W = Written (90), IFE (10), Tot = Total (100) · Pass mark 25</div></div>"+
-      "<table>"+cg+head+"<tbody>"+(pr.join("")||"<tr><td colspan='"+(6+nS*3+9)+"'>No students match the filter.</td></tr>")+"</tbody></table>"+
+      "<table>"+cg+head+"<tbody>"+(pr.join("")||"<tr><td colspan='"+(6+nS*3+7)+"'>No students match the filter.</td></tr>")+"</tbody></table>"+
       (last?"<div class='tt'>TOTAL FEE — ALLOWED: "+nA+" student(s) × Rs. "+feeTot+" = Rs. "+amtA+(nC?" &nbsp;|&nbsp; UNDER CONSIDERATION (payable only if permitted): "+nC+" student(s) = Rs. "+amtC:"")+(nW?" &nbsp;|&nbsp; MARKS AWAITED (provisional): "+nW+" student(s) = Rs. "+amtW:"")+"</div>":"")+
       "<div class='ft'><span>Prepared by (Office)</span><span>Headmaster</span></div></div>";
   }).join("");
