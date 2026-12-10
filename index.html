@@ -6048,7 +6048,11 @@ function parseListPages(pages){
         const oi=c=>{ const i=ORD.indexOf(c); return i<0?99:i; };
         const pool=(choice==='*'?codes():[choice]).filter(c=>!((c==='BNGA'||c==='SANT')&&c!==lang)).sort((a,b)=>oi(a)-oi(b)||a.localeCompare(b));
         if(!pool.length){ msg('You are not enrolled in the selected subject.'); return; }
-        const snaps=await Promise.all(pool.map(c=>db.collection('mpMarks').doc(c+'_MP-SE-2027').get()));
+        /* load every subject once (own subjects + other-language doc) so the school rank can be worked out */
+        const allC=Array.from(new Set([...pool,...Object.keys(prog).filter(c=>prog[c])]));
+        const allSn=await Promise.all(allC.map(c=>db.collection('mpMarks').doc(c+'_MP-SE-2027').get().catch(()=>null)));
+        const snapOf={}; allC.forEach((c,i)=>snapOf[c]=allSn[i]);
+        const snaps=pool.map(c=>{ const d=snapOf[c]; if(!d) throw new Error('Could not load marks'); return d; });
         const k=keyX(st); let pending=0, grand=0, fails=0, absn=0;
         const MS=window.TFHS_MS;
         const rows=pool.map((c,i)=>{
@@ -6064,6 +6068,19 @@ function parseListPages(pages){
         if(multi){
           summary.push(['Grand Total',pending?'<span class="ms-r-aw">Awaited</span>':'<b>'+grand+'</b> out of <b>'+(done*100)+'</b>']);
           summary.push(['Percentage',pending?'<span class="ms-r-aw">Awaited</span>':'<b>'+(done?(grand/(done*100)*100).toFixed(2):'0.00')+' %</b>']);
+          /* SCHOOL RANK: among PASS candidates of the whole school (all sections), equal totals share a rank */
+          try{
+            if(!pending&&!absn&&!fails){
+              const rowMap={}; allC.forEach(c=>{ const d=snapOf[c]; if(d&&d.exists&&d.data().locked){ const m={}; (d.data().rows||[]).forEach(x=>m[keyX(x.student)]=x); rowMap[c]=m; } });
+              const totals=[];
+              stuX.forEach(sx=>{ const kk=keyX(sx), lg=langX(sx); let tot=0, ok=true;
+                allC.filter(c=>!((c==='BNGA'||c==='SANT')&&c!==lg)).forEach(c=>{ const r=rowMap[c]&&rowMap[c][kk]; if(!r||r.absent){ ok=false; return; } const t=(Number(r.written)||0)+(Number(r.ife)||0); if(t<25) ok=false; tot+=t; });
+                if(ok) totals.push(tot); });
+              totals.sort((a,b)=>b-a);
+              const pos=totals.indexOf(grand);
+              if(pos>=0) summary.push(['Rank in School','<b>'+(pos+1)+'</b> out of <b>'+totals.length+'</b> <span style="font-size:11px;color:#555">(school-wise merit, all sections)</span>']);
+            }
+          }catch(e){}
           summary.push(['Result','<span class="ms-res">'+(pending?'<span class="ms-r-aw">Awaited</span>':absn?'<span class="ms-r-fail">ABSENT IN '+absn+' SUBJECT(S)</span>':fails?'<span class="ms-r-fail">NOT PASSED</span>':'<span class="ms-r-pass">PASSED</span>')+'</span>']);
         }
         const fullSel=(choice==='*'&&pool.length>1), yrX=String(ffX.year||'2027');
@@ -6077,7 +6094,7 @@ function parseListPages(pages){
           who:[['Name of Candidate',String(nameX(st)||'')],['B.S. Portal ID',normBs(bsOnlyX(st)||regX(st))],['Registration No.',String(regOnlyX(st)||'—')],['Class / Section','X-'+secX(st)],['Roll No.',String(rollX(st)||'')],['Date of Birth',dobX(st)],['1st Language',lang==='SANT'?'Santali':'Bengali']],
           head:['Written (90)','IFE (10)','Total','F.M.'],
           rows,summary,provisional:pending>0,
-          notes:['Each subject: Written 90 + IFE (Internal Formative Evaluation) 10 = Full Marks 100. Pass mark: 25 out of 100 in each subject.','AB = Absent. Only finalised (locked) marks are shown. For official results refer to the school.']
+          notes:['Each subject: Written 90 + IFE (Internal Formative Evaluation) 10 = Full Marks 100. Pass mark: 25 out of 100 in each subject.','School Rank is among PASS candidates of all sections; equal marks share the same rank.','AB = Absent. Only finalised (locked) marks are shown. For official results refer to the school.']
         });
         const title='Class X MP (SE) 2027 — '+String(nameX(st)||'');
         { const ib=$('rvxInfo'); if(ib) ib.style.display=''; }
